@@ -6,7 +6,7 @@ import { format } from './format.ts'
 import { gzipSize, whereLines, type Where } from './where.ts'
 
 /** What the page asks: compile `source` (the run's number `id`), or format it (#1386). */
-export type CompileRequest = { id: number; source: string; format?: true }
+export type CompileRequest = { id: number; source: string; format?: true | 'css' }
 /** The answer: the outputs, or a located error. */
 export type CompileReply =
   | { id: number; server: string; client: string | null; preparedServer: string; preparedClient: string | null; css: string; where: Record<number, Where>; gzip: number }
@@ -17,7 +17,7 @@ export type CompileReply =
 addEventListener('message', async (event: MessageEvent<CompileRequest>) => {
   const { id, source } = event.data
   if (event.data.format) {
-    format(source).then(
+    format(source, event.data.format === 'css').then(
       (formatted) => postMessage({ id, formatted } satisfies CompileReply),
       (err) => postMessage({ id, formatError: err instanceof Error ? err.message : String(err) } satisfies CompileReply),
     )

@@ -120,3 +120,24 @@ describe('starters', () => {
     expect(several.map((s) => s.name)).toEqual([])
   })
 })
+
+// #1389: the styles file travels with the component in share links (and autosave), only when it was changed.
+describe('pack / unpack', () => {
+  test('unchanged styles: the link is the component alone, as before (old links still open)', async () => {
+    const { pack, unpack } = await import('../src/repl/share.ts')
+    const { BASE_CSS } = await import('../src/repl/base-css.ts')
+    expect(pack('<p>hi</p>\n', BASE_CSS)).toBe('<p>hi</p>\n')
+    expect(unpack('<p>hi</p>\n')).toEqual({ app: '<p>hi</p>\n', styles: BASE_CSS })
+  })
+  test('changed styles go with it, and come back out', async () => {
+    const { pack, unpack } = await import('../src/repl/share.ts')
+    const packed = pack('<p>hi</p>\n', 'p { color: red }\n')
+    expect(packed).not.toBe('<p>hi</p>\n')
+    expect(unpack(packed)).toEqual({ app: '<p>hi</p>\n', styles: 'p { color: red }\n' })
+  })
+  test('a component that merely looks like a packed one is a component', async () => {
+    const { unpack } = await import('../src/repl/share.ts')
+    const { BASE_CSS } = await import('../src/repl/base-css.ts')
+    expect(unpack('{"nope": 1}')).toEqual({ app: '{"nope": 1}', styles: BASE_CSS })
+  })
+})

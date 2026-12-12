@@ -96,7 +96,7 @@ test.describe('the preview frame', () => {
 // The page.
 test.describe('/repl', () => {
   // The editor (CodeMirror, #1386), and the source it keeps in the page's textarea (the editor before it loads).
-  const code = (page: import('@playwright/test').Page) => page.locator('.repl-editor .cm-content')
+  const code = (page: import('@playwright/test').Page) => page.locator('#repl-file-app .cm-content')
   const source = (page: import('@playwright/test').Page) => page.locator('#repl-code')
   // The frame on screen (a run still rendering waits in a hidden one).
   const preview = (page: import('@playwright/test').Page) => page.frameLocator('#repl-preview iframe:not([hidden])')
@@ -574,6 +574,46 @@ test.describe('/repl', () => {
     await expect(source(page)).toHaveValue('<p>mine</p>\n')
   })
 
+  test('#1389: styles.css is a file: the preview\'s stylesheet, seen and changed live, and shared with the code', async ({ page }) => {
+    await open(page)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }))
+    const files = page.getByRole('tablist', { name: 'Files' })
+    await expect(files.getByRole('tab')).toHaveText(['App.tscl', 'styles.css'])
+    await expect(preview(page).locator('button')).toBeVisible()
+    const accent = await preview(page).locator('button').evaluate((el) => getComputedStyle(el).borderTopColor)
+    await files.getByRole('tab', { name: 'styles.css' }).click()
+    const css = page.locator('#repl-file-css .cm-content')
+    await expect(page.locator('#repl-styles-code')).toHaveValue(/:where\(button\) \{/) // the default look, every rule of it
+    await expect(page.locator('#repl-file-app')).toBeHidden()
+    // An edit shows in the preview as it's typed: no run.
+    await css.focus()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.insertText('\nbutton { border-color: rgb(255, 0, 0); }\n')
+    await expect(preview(page).locator('button')).toHaveCSS('border-top-color', 'rgb(255, 0, 0)')
+    expect(accent).not.toBe('rgb(255, 0, 0)')
+    // Format works on the file that's open.
+    await page.keyboard.insertText('p{margin:0}')
+    await page.getByRole('button', { name: /^Format/ }).click()
+    await expect(page.locator('#repl-styles-code')).toHaveValue(/p \{\n  margin: 0;\n\}/)
+    // Arrows move between the files, as tabs do.
+    await files.getByRole('tab', { name: 'styles.css' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(files.getByRole('tab', { name: 'App.tscl' })).toBeFocused()
+    await expect(page.locator('#repl-file-app')).toBeVisible()
+    // The link carries both files: opened elsewhere, the changed styles come too.
+    await page.getByRole('button', { name: 'Share' }).click()
+    await expect(page.locator('.repl-status')).toContainText('Link copied')
+    const other = await page.context().newPage()
+    await open(other, '/repl' + new URL(page.url()).hash)
+    await other.getByRole('tab', { name: 'styles.css' }).click()
+    await expect(other.locator('#repl-styles-code')).toHaveValue(/border-color: rgb\(255, 0, 0\)/) // as formatted
+    // And so does the draft kept for the next visit.
+    await page.goto('/repl')
+    await page.locator('.repl[data-ready]').waitFor()
+    await expect(preview(page).locator('button')).toHaveCSS('border-top-color', 'rgb(255, 0, 0)')
+  })
+
   test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
     await open(page)
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path
@@ -691,7 +731,7 @@ test.describe('/repl', () => {
     await expect(stripe(1)).toHaveAttribute('title', 'Server, then the browser') // <script>
     await expect(stripe(5)).toHaveAttribute('title', 'Server only') // the h1 (line 4 is blank: no stripe)
     await expect(stripe(6)).toHaveAttribute('title', 'Updated in the browser') // the button
-    await expect(page.locator('.repl-where-key')).toContainText('Updated in the browser')
+    await expect(page.locator('.repl-where-key:not(.repl-file-note)')).toContainText('Updated in the browser')
     await expect(page.locator('.repl-js-size')).toHaveText(/JS \d+\.\d KB/)
     // No state: no JavaScript, and nothing updates in the browser
     await type(page, '<div>\n  <p>Hello</p>\n</div>\n')

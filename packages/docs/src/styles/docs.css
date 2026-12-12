@@ -233,6 +233,13 @@
 }
 .repl-editor textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .repl-editor .cm-editor { flex: 1; min-height: 0; }
+/* Files (#1389): App.tscl and styles.css, one shown. */
+.repl-file { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.repl-file[hidden] { display: none; }
+.repl-files { display: flex; gap: 2px; padding: 0 8px; border-top: 1px solid var(--rule); }
+.repl-files [role='tab'] { padding: 6px 12px; font: 12px var(--mono, ui-monospace, monospace); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.repl-files [aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
+.repl-files [role='tab']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The editor's settings (#1386): a popover under the toolbar's cog. */
 .repl-settings { position: fixed; inset: auto; /* top and left: under the cog, set as it opens */ width: min(300px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--ui-radius-md, 8px); background: var(--bg); color: var(--fg); box-shadow: var(--ui-shadow, 0 8px 24px rgb(0 0 0 / 0.15)); }
 .repl-settings:popover-open { display: grid; gap: 14px; }
