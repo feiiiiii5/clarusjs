@@ -22,7 +22,7 @@ An island is rendered to HTML on the server like any component. In the browser i
 
 Create a counter:
 
-```tscl [src/components/counter.tscl]
+```tscl [src/components/counter.tscl] :playground
 <script>
   let count = state(0)
   const double = derived(() => count * 2)

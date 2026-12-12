@@ -16,7 +16,7 @@ description: "Print values in templates with {{ }} holes; they are always escape
 
 `null` and `undefined` print nothing. An array or a plain object prints as JSON, indented by two spaces (a `Map` or a `Set` too, labelled `Map(n)` or `Set(n)`), which is handy while debugging; wrap it in `<pre>` to keep the indentation. Anything else prints as `String()` gives it, so a `Date` or an object with its own `toString()` uses that. The server and an island show the same text.
 
-```tscl
+```tscl :playground
 <script lang="ts">
   let user = state({ name: 'Ada', tags: ['admin'] })
 </script>

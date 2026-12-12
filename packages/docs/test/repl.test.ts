@@ -141,3 +141,21 @@ describe('pack / unpack', () => {
     expect(unpack('{"nope": 1}')).toEqual({ app: '{"nope": 1}', styles: BASE_CSS })
   })
 })
+
+// #1390: docs samples marked :playground open in the playground: each must run there, as its App, as it stands.
+test('every :playground sample in the docs compiles as the playground compiles it, without warnings', async () => {
+  const { globSync, readFileSync } = await import('node:fs')
+  const { compile } = await import('clarusjs/compiler')
+  const samples = globSync('src/pages/**/*.md').flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/```tscl[^\n]*:playground[^\n]*\n([\s\S]*?)```/g)].map((m, i) => ({ name: `${file} #${i + 1}`, source: m[1]! })),
+  )
+  expect(samples.length).toBeGreaterThanOrEqual(8)
+  const bad = samples.filter((s) => {
+    try {
+      return compile(s.source, { file: 'src/pages/App.tscl', target: 'server', clientUrl: '/app.js' }).warnings.length > 0
+    } catch {
+      return true
+    }
+  })
+  expect(bad.map((s) => s.name)).toEqual([])
+})

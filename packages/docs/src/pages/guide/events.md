@@ -9,7 +9,7 @@ description: "Handle DOM events in islands with (event), use $event, send events
 
 <p class="lead"><code>(event)="…"</code> runs code when an element in an island gets that event. The handler is a statement, or several separated by <code>;</code>, or a function to call; <code>$event</code> is the event.</p>
 
-```tscl
+```tscl :playground
 <script>
   let count = state(0)
   let note = state('')

@@ -614,6 +614,19 @@ test.describe('/repl', () => {
     await expect(preview(page).locator('button')).toHaveCSS('border-top-color', 'rgb(255, 0, 0)')
   })
 
+  test('#1390: a docs sample opens in the playground from its "Open in playground" link', async ({ page }) => {
+    await page.goto('/guide/state')
+    const block = page.locator('.code-block', { has: page.getByRole('link', { name: 'Open in playground' }) }).first()
+    const sample = (await block.locator('code').innerText()).trim()
+    await block.getByRole('link', { name: 'Open in playground' }).click()
+    await expect(page).toHaveURL(/\/repl#[A-Za-z0-9_-]+$/)
+    await page.locator('.repl[data-ready]').waitFor()
+    expect((await page.locator('#repl-code').inputValue()).trim()).toBe(sample)
+    // Held, as any link's code: read, then run.
+    await page.getByRole('button', { name: /^Run/ }).first().click()
+    await expect(preview(page).locator('body')).not.toBeEmpty()
+  })
+
   test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
     await open(page)
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path
