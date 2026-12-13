@@ -13,7 +13,7 @@ description: "Bind form fields two ways with [(value)] and defModel(), keep one 
 
 `[(value)]` on an `<input>`, `<textarea>` or `<select>`, and `[(checked)]` on a checkbox, show a value and write it back. On radios, `[(value)]` binds the group to one value: a radio is checked when the value equals its own, and picking it writes its own:
 
-```tscl
+```tscl :playground
 <script>
   let form = state({ name: '', plan: 'free', updates: false })
 </script>
@@ -114,7 +114,7 @@ A text field that filters a list as you type, for one pick or several. It's a pa
 
 State is replaced, never changed in place, so a previous state is simply the old value. Nothing needs cloning:
 
-```tscl
+```tscl :playground
 <script>
   let form = state({ name: '', email: '' })
   const initial = form                              // the starting value

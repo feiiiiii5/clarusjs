@@ -6,11 +6,13 @@ import * as server from 'clarusjs/runtime/server'
 import * as forms from 'clarusjs/forms'
 import * as fetching from 'clarusjs/fetch'
 
-type Message = { id: number; server: string; client: string | null; css?: string }
+type Message = { id: number; server: string; client: string | null; css?: string; styles?: string }
 
 ;(globalThis as { __cl_repl?: object }).__cl_repl = { 'clarusjs/runtime': runtime, 'clarusjs/runtime/server': server, 'clarusjs/forms': forms, 'clarusjs/fetch': fetching }
 
 let current = 0 // the run's id, for errors thrown later (an event handler, a timer)
+// Where a console line came from: the component's script runs once to render (as on the server) and again to attach.
+let where: 'server' | 'browser' = 'server'
 
 // A form in a preview has nowhere to go: its default action (navigating this frame away, and the preview with it) is
 // stopped here, on the window, after the component's own handlers have run.
@@ -23,6 +25,24 @@ const report = (error: unknown) => {
   p.textContent = message
   document.getElementById('out')!.append(p)
   parent.postMessage({ id: current, error: message }, '*')
+}
+
+// The playground's Console (#1389): what the run logs goes to the page too, each value as text (objects as JSON).
+const show = (value: unknown): string => {
+  if (typeof value === 'string') return value
+  if (value instanceof Error) return value.message
+  try {
+    return JSON.stringify(value) ?? String(value)
+  } catch {
+    return String(value) // a cycle, a BigInt
+  }
+}
+for (const level of ['log', 'info', 'warn', 'error'] as const) {
+  const original = console[level].bind(console)
+  console[level] = (...args: unknown[]) => {
+    original(...args)
+    parent.postMessage({ id: current, log: { level, where, text: args.map(show).join(' ') } }, '*')
+  }
 }
 
 async function load(code: string): Promise<Record<string, any>> {
@@ -59,7 +79,9 @@ addEventListener('unhandledrejection', (event) => report(event.reason))
 addEventListener('message', async (event: MessageEvent<Message>) => {
   // Only the page that made this frame: never a sibling frame or a window that got hold of this one.
   if (event.source !== parent) return
-  const { id, server: serverCode, client, css } = event.data ?? ({} as Message)
+  const { id, server: serverCode, client, css, styles } = event.data ?? ({} as Message)
+  // The playground's styles.css (#1389): with each run, and on its own as it's edited (a text node, never HTML).
+  if (typeof styles === 'string') document.getElementById('repl-styles')!.textContent = styles
   if (typeof id !== 'number' || typeof serverCode !== 'string' || current) return // one run per frame
   current = id
   const out = document.getElementById('out')!
@@ -68,6 +90,7 @@ addEventListener('message', async (event: MessageEvent<Message>) => {
   try {
     const html = await (await load(serverCode)).render({})
     out.innerHTML = html
+    where = 'browser'
     if (client) {
       const island = out.querySelector('cl-island')
       if (island) {

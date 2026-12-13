@@ -15,6 +15,44 @@
 :is(code, kbd, pre) { font-variant-ligatures: none; }
 /* clarusjs.com: what only this site has (hero, demos, playground, tour). The theme is @clarusjs/theme-docs. */
 /* Home hero (#1204): the pitch and a console side by side from 960px, stacked below. */
+/* The home's ground: the look's mesh as a patch behind the pitch, and its web behind "What you get", both fading out
+   (none without a look), inside the column. Behind the content (z-index -1 in their own stacking context), never in
+   the way of a click. */
+.hero, .bento-section { position: relative; isolation: isolate; }
+.hero::before, .bento-section::before { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+.hero::before { inset: -32px 45% -32px 0; background: var(--ui-mesh, none); mask-image: radial-gradient(closest-side, #000 30%, transparent); }
+.bento-section::before { top: -120px; left: 50%; width: min(640px, 100%); height: 380px; translate: -50% 0; background: var(--ui-web, none); mask-image: radial-gradient(closest-side, #000 10%, transparent); }
+@media (max-width: 959px) {
+  .hero::before { inset: -24px 0 50% 0; }
+}
+/* The hero's rockets (#1375): hairlines in the accent, behind the content. Each rises by its own --rise over the first
+   screen of scroll (a scroll-driven animation, no script); still where unsupported or for reduced motion. */
+.rockets { position: absolute; inset: 0; z-index: -1; pointer-events: none; color: var(--accent); }
+.rockets svg {
+  position: absolute; height: auto; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round;
+  /* The glow: the accent, twice, a tight halo and a wide one. */
+  filter: drop-shadow(0 0 3px color-mix(in oklab, var(--accent) 80%, transparent)) drop-shadow(0 0 12px color-mix(in oklab, var(--accent) 45%, transparent));
+}
+.rockets .flame { fill: oklch(0.82 0.16 70); stroke: none; transform-box: fill-box; transform-origin: 50% 0; }
+.rockets .r1 { --bob: 2.2s; top: 2%; left: 30%; --rise: 90px; }
+.rockets .r2 { --bob: 3.1s; top: 60%; left: 45%; --rise: 240px; }
+.rockets .r3 { --bob: 2.6s; bottom: -64px; right: 4%; --rise: 150px; }
+@media (max-width: 959px) { .rockets .r2 { display: none; } }
+@keyframes rocket-rise { to { translate: 0 calc(-1 * var(--rise)); } }
+/* Alive while idle: each bobs and tilts on its own beat (transform, beside the scroll's translate), its flame flickers. */
+@keyframes rocket-bob { to { transform: translateY(-6px) rotate(3deg); } }
+@keyframes rocket-flame { 50% { transform: scaleY(0.6); opacity: 0.7; } }
+@media (prefers-reduced-motion: no-preference) {
+  .rockets svg { animation: rocket-bob var(--bob) ease-in-out infinite alternate; }
+  .rockets .flame { animation: rocket-flame 0.18s steps(2) infinite; }
+  @supports (animation-timeline: scroll()) {
+    .rockets svg {
+      animation: rocket-rise linear both, rocket-bob var(--bob) ease-in-out infinite alternate;
+      animation-timeline: scroll(root), auto;
+      animation-range: 0 100vh, normal;
+    }
+  }
+}
 .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: center; padding: 32px 0 8px; }
 @media (min-width: 960px) { .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; } }
 .hero h1 { font-size: clamp(36px, 6vw, 56px); margin: 12px 0 4px; }
@@ -154,7 +192,9 @@
    its highlighting, with a line-number gutter: all three share every metric so they line up. */
 .repl { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .repl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
-.repl-title { font-size: 16px; margin: 0 8px 0 0; letter-spacing: 0; }
+/* Minimal: the examples on the left, the actions on the right. The page's h1 and the select's name stay for screen
+   readers (the header's nav already says Playground; the select's first option says Examples). */
+.repl-title, .repl-examples-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .repl-examples { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .repl-examples select, .repl-button {
   font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--rule);
@@ -162,22 +202,68 @@
 }
 .repl-button:hover, .repl-examples select:hover { border-color: var(--accent); }
 .repl-button:focus-visible, .repl-examples select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.repl-status { margin: 0; color: var(--muted); font-size: 13px; }
-.repl-help { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; }
+.repl-status { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 13px; }
+.repl-status-close { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.repl-status-close:hover { background: var(--rule); color: var(--fg); }
+.repl-status-close:focus-visible { outline: 2px solid var(--accent); }
+.repl-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.repl-actions [data-part='toolbar-separator'] { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--rule); }
+.repl-icon { display: inline-grid; place-items: center; width: 34px; height: 32px; padding: 0; }
+.repl-icon svg { font-size: 17px; }
+.repl-share { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.repl-share:hover { border-color: var(--fg); }
+/* ui-primitives' tooltip is unstyled: a small dark label under its button. */
+.repl-bar [data-part='tooltip'] { margin: 6px; padding: 4px 8px; border: 0; border-radius: 4px; background: var(--fg); color: var(--bg); font-size: 12px; white-space: nowrap; }
+.repl-settings h3 { margin: 2px 0 0; font-size: 13px; }
+.repl-keys { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+/* Where each line runs (#1388): the gutter's stripes, and their key under the editor; the browser code's size. */
+.repl-where-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 6px 12px; border-top: 1px solid color-mix(in srgb, var(--ed-gutter, var(--muted)) 30%, transparent); font-size: 12px; color: var(--ed-gutter, var(--muted)); }
+.repl-where-key span::before { content: ''; display: inline-block; width: 3px; height: 0.9em; margin-right: 6px; border-radius: 2px; vertical-align: -0.1em; }
+.repl-where-key .key-server::before { background: color-mix(in srgb, var(--ed-gutter) 45%, transparent); }
+.repl-where-key .key-both::before { background: var(--ed-keyword); }
+.repl-where-key .key-live::before { background: var(--ed-accent); }
+.repl-js-size { margin: 0 8px 0 auto; align-self: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .repl-panes { --split: 50%; display: grid; grid-template-columns: minmax(0, var(--split)) 6px minmax(0, 1fr); flex: 1; min-height: 0; }
 .repl-editor-pane, .repl-output { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.repl-editor { --gutter: 3.2em; position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--rule); overflow: hidden; background: var(--code-bg, var(--bg)); }
-.repl-editor pre, .repl-editor textarea {
-  position: absolute; inset: 0; margin: 0; padding: 12px 12px 12px calc(var(--gutter) + 12px); border: 0; box-sizing: border-box;
-  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; white-space: pre; overflow: auto;
+.repl-editor { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); overflow: hidden; background: var(--ed-bg, var(--code-bg, var(--bg))); }
+/* The textarea is the editor until CodeMirror (#1386) loads and takes its place. */
+.repl-editor textarea {
+  flex: 1; margin: 0; padding: 12px; border: 0; box-sizing: border-box; resize: none; color: var(--ed-fg, var(--fg)); background: transparent;
+  font: var(--ed-size-shown, var(--ed-size, 14px))/1.6 var(--ed-font, ui-monospace, monospace); tab-size: 2; white-space: pre; overflow: auto;
 }
-.repl-editor textarea { resize: none; color: transparent; caret-color: var(--fg); background: transparent; }
 .repl-editor textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.repl-editor pre { color: var(--fg); pointer-events: none; background: transparent; border-radius: 0; } /* not the theme's code blocks: the layers show through */
-.repl-editor .repl-lines {
-  right: auto; width: var(--gutter); padding: 12px 8px 12px 0; overflow: hidden; text-align: right;
-  color: var(--muted); border-right: 1px solid var(--rule); user-select: none; /* --muted as is: 4.5:1 on the code background */
-}
+.repl-editor .cm-editor { flex: 1; min-height: 0; }
+/* Files (#1389): App.tscl and styles.css, one shown. */
+.repl-file { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.repl-file[hidden] { display: none; }
+.repl-files { display: flex; gap: 2px; padding: 0 8px; border-top: 1px solid var(--rule); }
+.repl-files [role='tab'] { padding: 6px 12px; font: 12px var(--mono, ui-monospace, monospace); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.repl-files [aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
+.repl-files [role='tab']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The editor's settings (#1386): a popover under the toolbar's cog. */
+.repl-settings { position: fixed; inset: auto; /* top and left: under the cog, set as it opens */ width: min(300px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--ui-radius-md, 8px); background: var(--bg); color: var(--fg); box-shadow: var(--ui-shadow, 0 8px 24px rgb(0 0 0 / 0.15)); }
+.repl-settings:popover-open { display: grid; gap: 14px; }
+.repl-settings h2 { margin: 0; font-size: var(--text-md, 1rem); }
+.repl-field { display: grid; gap: 4px; }
+.repl-field label { font-size: 13px; color: var(--muted); }
+.repl-settings select { min-height: 36px; font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--ui-radius-sm, 4px); padding: 0 8px; }
+.repl-size { display: grid; grid-template-columns: 1fr 36px 56px 36px; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.repl-size button { height: 36px; font: inherit; font-size: 18px; color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--ui-radius-sm, 4px); cursor: pointer; }
+.repl-size button:disabled { opacity: 0.45; cursor: default; }
+.repl-size output { text-align: center; color: var(--fg); font-variant-numeric: tabular-nums; }
+.repl-settings .repl-check { display: flex; align-items: center; gap: 8px; color: var(--fg); }
+.repl-settings .repl-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+/* Layouts (#1389): stacked, or the preview alone; phones use the Code / Preview tabs instead. */
+.repl-panes[data-layout='stacked'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.repl-panes[data-layout='preview'] { grid-template-columns: minmax(0, 1fr); }
+.repl-panes[data-layout='stacked'] .repl-divider, .repl-panes[data-layout='preview'] .repl-divider, .repl-panes[data-layout='preview'] .repl-editor-pane { display: none; }
+.repl-panes[data-layout='stacked'] .repl-output { border-top: 1px solid var(--rule); }
+.repl-switch { display: none; }
+/* A device's width (#1389): the frame keeps it, centred, and scrolls sideways where the pane is narrower. */
+.repl-preview[data-device] { overflow-x: auto; background: color-mix(in srgb, var(--rule) 35%, var(--bg)); }
+.repl-preview[data-device] iframe { flex: none; width: var(--device); margin-inline: auto; border-inline: 1px solid var(--rule); }
+.repl-device { align-self: center; margin-left: auto; font: inherit; font-size: 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--ui-radius-sm, 4px); padding: 2px 6px; }
+.repl-device + .repl-js-size { margin-left: 8px; }
 .repl-divider { cursor: col-resize; background: var(--rule); border-left: 2px solid var(--bg); border-right: 2px solid var(--bg); touch-action: none; }
 .repl-divider:hover, .repl-divider:focus-visible { background: var(--accent); outline: none; }
 .repl-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -190,27 +276,57 @@
 :root[data-theme='dark'] .repl-preview iframe { color-scheme: dark; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .repl-preview iframe { color-scheme: dark; } }
 .repl-preview iframe[hidden] { display: none; }
-.repl-errors { margin: 0; padding: 8px 12px 8px 28px; max-height: 30%; overflow: auto; color: #b3261e; background: color-mix(in srgb, #b3261e 8%, var(--bg)); border-top: 1px solid color-mix(in srgb, #b3261e 30%, transparent); font: 13px/1.5 ui-monospace, monospace; }
+.repl-error-region { flex: none; }
+.repl-errors { margin: 0; padding: 8px 12px 8px 28px; max-height: 9.5em; overflow: auto; color: #b3261e; background: color-mix(in srgb, #b3261e 8%, var(--bg)); border-top: 1px solid color-mix(in srgb, #b3261e 30%, transparent); font: 13px/1.5 ui-monospace, monospace; }
 :root[data-theme='dark'] .repl-errors { color: #ff8a80; }
-.t-tag { color: #0b6e70; } .t-attr { color: #8a5a00; } .t-bind { color: #6f42c1; } .t-hole { color: #b3261e; }
-.t-block, .t-dir { color: #0550ae; font-weight: 600; } .t-comment { color: #6e7781; font-style: italic; } .t-string { color: #116329; }
-:root[data-theme='dark'] .t-tag { color: #5fd3d5; } :root[data-theme='dark'] .t-attr { color: #f2b705; }
-:root[data-theme='dark'] .t-bind { color: #c4a5ff; } :root[data-theme='dark'] .t-hole { color: #ff8a80; }
-:root[data-theme='dark'] .t-block, :root[data-theme='dark'] .t-dir { color: #79c0ff; }
-:root[data-theme='dark'] .t-comment { color: #9198a1; } :root[data-theme='dark'] .t-string { color: #7ee787; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .repl-errors { color: #ff8a80; } }
 .repl-tabs { display: flex; gap: 2px; padding: 0 8px; border-top: 1px solid var(--rule); }
 .repl-tabs [role='tab'] { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
 .repl-tabs [role='tab'][aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
 .repl-tabs [role='tab']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .repl-out { flex: 1; margin: 0; min-height: 0; overflow: auto; padding: 12px 16px; border-top: 1px solid var(--rule); font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+/* Debug (#1389): its own row of tabs, a count of the run's errors on its tab, and the Console. */
+.repl-debug .repl-subtabs { border-top: 0; background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.repl-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #b3261e; color: #fff; font-size: 11px; line-height: 1; vertical-align: 1px; }
+.repl-top { display: flex; align-items: stretch; justify-content: space-between; gap: 8px; border-top: 1px solid var(--rule); }
+.repl-top .repl-tabs { border-top: 0; min-width: 0; }
+.repl-console-toggle { flex: none; margin: 4px 8px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--ui-radius-sm, 4px); background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.repl-console-toggle[aria-pressed='true'] { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.repl-console-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The drawer: under the preview (or Debug), about 40% of the column, so both show at once. */
+.repl-console { flex: 0 0 40%; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+.repl-console[hidden] { display: none; }
+.repl-console-bar { display: flex; justify-content: flex-end; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+.repl-logs { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.repl-where { flex: none; min-width: 54px; margin-right: 8px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.repl-log { display: flex; align-items: baseline; padding: 4px 16px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 60%, transparent); }
+.repl-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.repl-log.warn { color: #8a5a00; background: color-mix(in srgb, #f0b400 10%, var(--bg)); }
+.repl-log.error { color: #b3261e; background: color-mix(in srgb, #b3261e 8%, var(--bg)); }
+:root[data-theme='dark'] .repl-log.warn { color: #ffd27a; }
+:root[data-theme='dark'] .repl-log.error { color: #ff8a80; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .repl-log.warn { color: #ffd27a; }
+  :root:not([data-theme='light']) .repl-log.error { color: #ff8a80; }
+}
+.repl-empty { margin: 0; padding: 16px; color: var(--muted); font-size: 13px; }
 @media (max-width: 899px) {
   .repl-panes { display: flex; flex-direction: column; }
   .repl-divider { display: none; }
-  .repl-editor { flex: none; height: 45svh; }
-  .repl-preview { min-height: 50svh; }
+  /* The code and the preview are tabs: one shows, at most of the screen's height. */
+  .repl-switch { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--rule); }
+  .repl-switch [role='tab'] { flex: 1; min-height: 44px; font: inherit; font-size: 14px; font-weight: 600; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+  .repl-switch [aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
+  .repl-switch [role='tab']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .repl-panes .repl-off { display: none; }
+  /* A phone's preview is a phone's width already. */
+  .repl-device { display: none; }
+  .repl-js-size { white-space: nowrap; }
+  .repl-panes[data-layout='preview'] .repl-editor-pane:not(.repl-off) { display: flex; }
+  .repl-editor { flex: none; height: 70svh; }
+  .repl-preview { min-height: 70svh; }
   .repl-out { max-height: 60svh; }
-  .repl-help { display: none; }
-  /* One toolbar row: the title, the examples (the select takes the room left) and Share; a status takes a row of its own. */
+  /* One toolbar row: the examples (the select takes the room left), then the actions; a status takes a row of its own. */
   .repl-bar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
   .repl-examples { flex: 1; min-width: 0; }
   .repl-examples select { flex: 1; min-width: 0; }
@@ -218,15 +334,14 @@
   .repl-status:empty { display: none; }
   /* Touch targets of 44px; the output tabs scroll sideways rather than wrap. */
   .repl-examples select, .repl-button { min-height: 44px; }
+  .repl-icon { width: 44px; height: 44px; }
   .repl-tabs { overflow-x: auto; }
   .repl-tabs [role='tab'] { min-height: 44px; flex: none; }
-  /* 16px: iOS zooms into a field with smaller text when it gets focus. The gutter narrows to make room for it. */
-  .repl-editor { --gutter: 2.4em; }
-  .repl-editor pre, .repl-editor textarea { font-size: 16px; }
-}
-/* Narrow phones: "Example" is the select's name only (out of sight), so the select keeps its room. */
-@media (max-width: 419px) {
-  .repl-examples-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .repl-console-toggle { min-height: 44px; margin: 0 8px 0 0; }
+  .repl-console { flex-basis: auto; max-height: 45svh; }
+  /* 16px: iOS zooms into a field with smaller text when it gets focus. */
+  .repl-editor { --ed-size-shown: max(16px, var(--ed-size, 16px)); }
+  .repl-size button, .repl-settings select { min-height: 44px; height: 44px; }
 }
 
 /* Home: its page is wider (the layout's <main>); the bento grid's own styles are in index.tscl, scoped to it. */

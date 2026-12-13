@@ -1,5 +1,5 @@
 {{--
-  The playground (#243, #230): a .tscl editor (a textarea over its highlighting), compiled in a Web Worker on each edit
+  The playground (#243, #230): a .tscl editor (CodeMirror over a textarea, #1386), compiled in a Web Worker on each edit
   (typing stays smooth), and a sandboxed preview frame that renders and runs the result. The visitor's code only ever
   runs in a frame, a fresh one per run (so a run's timers and listeners end with it), and its loops are guarded (the
   frame shares this page's thread). Tabs show what the compiler made: the server and client modules and the HTML.
@@ -9,21 +9,91 @@
   import { browser, onDispose } from 'clarusjs/runtime'
   import runtime from 'virtual:repl-runtime'
   import CompileWorker from '~/repl/compile.worker.ts?worker'
+  import { typesClient } from '~/repl/types-client.ts'
   import { frameDoc } from '~/repl/frame.ts'
-  import { highlightTscl } from '~/repl/highlight.ts'
-  import { decode, encode } from '~/repl/share.ts'
+  import { createCssEditor, createEditor } from '~/repl/editor.ts'
+  import { DEVICES, FONTS, LAYOUTS, SIZE, THEMES, cssVars, defaults, load, save } from '~/repl/editor-themes.ts'
+  import { decode, encode, pack, unpack } from '~/repl/share.ts'
+  import { BASE_CSS } from '~/repl/base-css.ts'
   import { starters } from '~/repl/starters.ts'
 
+  // Two views (#1389): the preview, and Debug with what the compiler made. The Console is a toggle beside them: a
+  // drawer under either, live while you use the preview.
+  const VIEWS = ['preview', 'debug']
   const TABS = [
-    { key: 'preview', label: 'Preview' },
-    { key: 'server', label: 'Server code' },
-    { key: 'client', label: 'Client code' },
+    { key: 'client', label: 'Client' },
     { key: 'html', label: 'HTML' },
+    { key: 'server', label: 'Server' },
   ]
 
   let errors = state([])
   let status = state('')
-  let tab = state('preview')
+  // A message in the status line: it goes after a few seconds (an error stays until closed or replaced), or with its ×.
+  let statusTimer
+  function say(text, stay = false) {
+    status = text
+    clearTimeout(statusTimer)
+    if (text && !stay) statusTimer = setTimeout(() => (status = ''), 6000)
+  }
+  let view = state('preview')
+  let tab = state('client')
+  let consoleOpen = state(false)
+  // Files (#1389): the component, and styles.css, the preview's stylesheet (seen and changed like any file).
+  let file = state('app')
+  let openFile = (_key) => {} // set in the browser below
+  function arrowsFiles(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'app' : event.key === 'End' ? 'css' : file === 'app' ? 'css' : 'app'
+    openFile(next)
+    document.getElementById('repl-ftab-' + next)?.focus()
+  }
+  // On phones (#1389): the code and the output (preview and debug) are two tabs.
+  let pane = state('code')
+  function arrowsPane(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'code' : event.key === 'End' ? 'output' : pane === 'code' ? 'output' : 'code'
+    pane = next
+    document.getElementById('repl-ptab-' + next)?.focus()
+  }
+  // The browser code's gzipped size (#1388): null before the first compile, 0 when there is none.
+  let gzip = state(null)
+  const sizeText = derived(() => (gzip === null ? '' : gzip ? 'JS ' + (gzip / 1024).toFixed(1) + ' KB' : 'No JS'))
+  // The editor's settings (#1386), under the cog: theme, font size and family, wrapping. Remembered in this browser.
+  let settings = state(defaults)
+  let pageDark = state(false) // for "Match site"
+  const editorStyle = derived(() =>
+    Object.entries(cssVars(settings, pageDark))
+      .map(([k, v]) => k + ': ' + v)
+      .join('; '),
+  )
+  let applyWrap = (_on) => {} // set in the browser below
+  // Format (#1386): Prettier with the clarusjs plugin, loaded on first use. Shift+Alt+F too, as in VS Code.
+  let tidy = () => {} // set in the browser below
+  function change(patch) {
+    const next = { ...settings, ...patch }
+    settings = next
+    save(next)
+    applyWrap(next.wrap)
+    if (patch.autoRun === true) runNow() // back on: what's there runs
+  }
+  // The cog opens the settings popover. ponytail: by hand, as a <ui-tooltip-trigger> can't take popovertarget (#1256).
+  // A pointer press on the cog while it's open has light dismiss close it already: the click then leaves it closed.
+  let settingsWereOpen = false
+  const pressCog = () => (settingsWereOpen = !!document.getElementById('repl-settings')?.matches(':popover-open'))
+  function toggleSettings(event) {
+    const was = settingsWereOpen
+    settingsWereOpen = false
+    const panel = document.getElementById('repl-settings')
+    if (!panel || (was && !panel.matches(':popover-open'))) return
+    panel.togglePopover({ source: event.currentTarget })
+  }
+  const bump = (by) => change({ size: Math.min(SIZE.max, Math.max(SIZE.min, settings.size + by)) })
+  // The visible run's console. An empty list typed by its element (the checker reads this script as untyped JS).
+  const noLogs = () => [{ level: 'log', where: 'server', text: '' }].slice(0, 0)
+  let logs = state(noLogs())
+  const errorCount = derived(() => logs.filter((l) => l.level === 'error').length)
   let output = state({ server: '', client: '', html: '' })
   let split = state(50) // the editor's share of the width, in %
   // Code from a share link is shown but not run until the visitor runs it (or edits it, making it their own): a link
@@ -40,7 +110,9 @@
   // Set in the browser below.
   let setSource = (_source) => {}
   let runHeld = () => {}
+  let runNow = () => {} // Run, and Ctrl/Cmd+Enter (#1389)
   let currentSource = () => ''
+  let currentStyles = () => BASE_CSS
   let loaded = '' // the source last loaded (an example, a shared link): replacing anything else asks first
 
   function pick(select) {
@@ -54,36 +126,61 @@
   }
 
   // Share: the link (the code is in its #) goes to the address bar, then to the device's share sheet where the browser
-  // has one (phones, Safari, Chrome on macOS and Windows), else to the clipboard.
-  async function share() {
-    history.replaceState(null, '', '#' + (await encode(currentSource())))
+  // has one (phones, Safari, Chrome on macOS and Windows), else to the clipboard. The sheet opens only within the click
+  // (Safari and Android refuse it after an await, #1385), so the link is encoded as the code changes, ahead of the click.
+  let linked = { source: '', hash: '' }
+  // The link holds the files (#1389): the component alone while styles.css is as it starts.
+  const link = (source) => {
+    const files = pack(source, currentStyles())
+    return encode(files).then((hash) => {
+      if (files === pack(currentSource(), currentStyles())) linked = { source: files, hash }
+      return hash
+    })
+  }
+  function share() {
+    const source = currentSource()
+    if (linked.source === pack(source, currentStyles())) offer(linked.hash)
+    else link(source).then(offer) // the code changed a moment ago: the sheet may be refused, the link still lands
+  }
+  function offer(hash) {
+    history.replaceState(null, '', '#' + hash)
     const url = location.href
     const inBar = 'The link to this code is in the address bar.'
     if (navigator.share) {
-      try {
-        await navigator.share({ title: 'clarusjs playground', url })
-        status = 'Shared. ' + inBar
-      } catch {
-        status = inBar // cancelled (or refused): the link is still there to copy
-      }
+      navigator.share({ title: 'clarusjs playground', url }).then(
+        () => say('Shared. ' + inBar),
+        () => say(inBar), // cancelled (or refused): the link is still there to copy
+      )
       return
     }
-    try {
-      await navigator.clipboard.writeText(url)
-      status = 'Link copied. It is in the address bar too.'
-    } catch {
-      status = inBar
-    }
+    navigator.clipboard.writeText(url).then(
+      () => say('Link copied. It is in the address bar too.'),
+      () => say(inBar),
+    )
   }
 
-  // The tabs pattern: arrows (and Home/End) move between tabs, selecting as they go.
-  function arrows(event) {
-    const at = TABS.findIndex((t) => t.key === tab)
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key]
-    if (to === undefined) return
+  // The tabs pattern, in both rows: arrows (and Home/End) move between tabs, selecting as they go.
+  function step(event, keys) {
+    const at = keys.indexOf(event.currentTarget.querySelector('[aria-selected="true"]')?.dataset.key)
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key]
+    if (to === undefined) return undefined
     event.preventDefault()
-    tab = TABS[(to + TABS.length) % TABS.length].key
-    document.getElementById('repl-tab-' + tab)?.focus()
+    return keys[(to + keys.length) % keys.length]
+  }
+  function arrowsTop(event) {
+    const to = step(event, VIEWS)
+    if (to === undefined) return
+    view = to
+    document.getElementById('repl-tab-' + to)?.focus()
+  }
+  function arrowsDebug(event) {
+    const to = step(
+      event,
+      TABS.map((t) => t.key),
+    )
+    if (to === undefined) return
+    tab = to
+    document.getElementById('repl-dtab-' + to)?.focus()
   }
 
   // The divider between the panes: dragged (the pointer is captured, so the preview frame doesn't take the moves) or
@@ -112,44 +209,164 @@
 
   if (browser) {
     const area = document.getElementById('repl-code')
-    const shown = document.getElementById('repl-highlight')
-    const lines = document.getElementById('repl-lines')
     const box = document.getElementById('repl-preview')
-    if (!(area instanceof HTMLTextAreaElement) || !shown || !lines || !box)
-      throw new Error('playground: its markup is missing')
+    if (!(area instanceof HTMLTextAreaElement) || !box) throw new Error('playground: its markup is missing')
 
     const worker = new CompileWorker()
     let seq = 0 // each run's number; only the latest one counts
     let visible = { frame: document.createElement('iframe'), id: 0 } // the preview on screen
     let pending = { frame: document.createElement('iframe'), id: 0 } // a run still rendering, shown once it replies
     let timer = setTimeout(() => {})
-    let escaped = false // Esc pressed: the next Tab leaves the editor instead of indenting
-    let typed = false // the visitor has typed: the initial source (decoded asynchronously) mustn't replace that
-
-    const sync = () => {
-      shown.scrollTop = area.scrollTop
-      shown.scrollLeft = area.scrollLeft
-      lines.scrollTop = area.scrollTop
+    let saving
+    let styles = BASE_CSS // styles.css
+    currentStyles = () => styles
+    /** @type {ReturnType<typeof createCssEditor> | null} */
+    let cssEditor = null // made the first time styles.css opens
+    const postStyles = () => {
+      for (const f of [visible.frame, pending.frame]) f.contentWindow?.postMessage({ styles }, '*')
     }
-    let count = 0
-    const paint = () => {
-      shown.innerHTML = highlightTscl(area.value)
-      // The gutter: one number per line, rewritten only when the count changes.
-      const n = area.value.split('\n').length
-      if (n !== count) lines.textContent = Array.from({ length: (count = n) }, (_, i) => i + 1).join('\n')
-      sync()
+    const styleEdited = (text) => {
+      styles = text
+      postStyles() // live: no run needed
+      link(editor.get())
+      clearTimeout(saving)
+      saving = setTimeout(() => saveDraft(pack(editor.get(), styles)), 400)
+    }
+    const setStyles = (text) => {
+      styles = text
+      cssEditor?.set(text)
+      postStyles()
+    }
+    openFile = (key) => {
+      file = key
+      if (key !== 'css' || cssEditor) return
+      const area = document.getElementById('repl-styles-code')
+      if (!(area instanceof HTMLTextAreaElement)) return
+      area.value = styles
+      const made = createCssEditor(area, styleEdited, [
+        { key: 'Shift-Alt-f', run: () => (tidy(), true) },
+        { key: 'Mod-Enter', run: () => (runNow(), true) },
+        { key: 'Mod-s', run: () => (share(), true), preventDefault: true },
+      ])
+      made.wrap(settings.wrap)
+      cssEditor = made
+    }
+    const DRAFT = 'clarusjs-repl-draft'
+    const saveDraft = (source) => {
+      try {
+        localStorage.setItem(DRAFT, source)
+      } catch {}
+    }
+    const savedDraft = () => {
+      try {
+        return localStorage.getItem(DRAFT)
+      } catch {
+        return null
+      }
+    }
+    // Text typed in the textarea before this ran (a slow load) is kept: the editor starts from it.
+    let typed = !!area.value // the visitor has typed: the initial source (decoded asynchronously) mustn't replace that
+    settings = load()
+    const root = document.documentElement
+    const scheme = matchMedia('(prefers-color-scheme: dark)')
+    const readDark = () => {
+      const chosen = root.getAttribute('data-theme')
+      pageDark = chosen ? chosen === 'dark' : scheme.matches
+    }
+    readDark()
+    const themeWatch = new MutationObserver(readDark)
+    themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+    scheme.addEventListener('change', readDark)
+    // Types (#1387): TypeScript in a worker of its own, started the first time someone uses the editor (focus, a
+    // hover or a completion): it is larger than the rest of the page together. Then its errors follow each compile.
+    const typing = typesClient(() => checkTypes())
+    function checkTypes() {
+      const source = editor.get()
+      typing.diagnostics(source).then((list) => {
+        if (editor.get() !== source) return // typed over meanwhile: the next compile asks again
+        editor.typeErrors(list ?? [])
+        box?.closest('.repl')?.setAttribute('data-types', '')
+      })
+    }
+    const editor = createEditor(
+      area,
+      (source) => {
+        typed = true
+        held = false
+        link(source)
+        clearTimeout(timer)
+        if (settings.autoRun) timer = setTimeout(run, 250)
+        // Kept in this browser (#1389): back on the next visit
+        clearTimeout(saving)
+        saving = setTimeout(() => saveDraft(pack(source, styles)), 400)
+      },
+      [
+        { key: 'Shift-Alt-f', run: () => (tidy(), true) },
+        { key: 'Mod-Enter', run: () => (runNow(), true) },
+        { key: 'Mod-s', run: () => (share(), true), preventDefault: true },
+      ],
+      typing.types,
+    )
+    editor.view.contentDOM.addEventListener('focus', () => typing.started() || checkTypes(), { once: true })
+    // Formatting runs in the worker too; its answer carries a number of its own, apart from the runs'.
+    let formatId = 0
+    let formatting = '' // the source sent: typed over meanwhile, the answer is dropped
+    tidy = () => {
+      say('Formatting…', true)
+      formatting = file === 'css' && cssEditor ? cssEditor.get() : editor.get()
+      worker.postMessage({ id: --formatId, source: formatting, format: file === 'css' ? 'css' : true })
     }
 
-    const run = () => worker.postMessage({ id: ++seq, source: area.value })
+    // The settings popover opens under its cog, right-aligned to it and kept inside the window.
+    const cog = document.querySelector('.repl-cog')
+    const panel = document.getElementById('repl-settings')
+    const place = () => {
+      if (!cog || !panel?.matches(':popover-open')) return
+      const at = cog.getBoundingClientRect()
+      panel.style.top = at.bottom + 6 + 'px'
+      panel.style.left = Math.max(8, Math.min(at.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8)) + 'px'
+    }
+    panel?.addEventListener('toggle', place)
+    addEventListener('resize', place)
+    applyWrap = (on) => {
+      editor.wrap(on)
+      cssEditor?.wrap(on)
+    }
+    editor.wrap(settings.wrap)
+
+    const run = () => worker.postMessage({ id: ++seq, source: editor.get() })
 
     worker.addEventListener('message', (event) => {
       const reply = event.data
+      if (reply.id < 0) {
+        if (reply.id !== formatId) return
+        const target = file === 'css' && cssEditor ? cssEditor : editor // the file Format was pressed on
+        if (target.get() !== formatting) return say('')
+        if ('formatError' in reply) say("Can't format: " + reply.formatError.split('\n')[0], true)
+        else {
+          if (reply.formatted !== target.get()) {
+            if (target === editor) editor.edit(reply.formatted)
+            else {
+              target.set(reply.formatted)
+              styleEdited(reply.formatted)
+            }
+          }
+          say('Formatted.')
+        }
+        return
+      }
       if (reply.id !== seq) return // a newer edit is on its way
       // A compile error keeps the last preview and output.
       if (reply.error) {
         errors = [reply.error]
+        editor.error(reply.error) // on its line in the editor (#1386)
+        editor.where({}) // the tints are for code that compiled
         return
       }
+      editor.error(null)
+      editor.where(reply.where)
+      gzip = reply.gzip
+      if (typing.started()) checkTypes()
       output = { server: reply.server, client: reply.client ?? '', html: output.html }
       // A fresh frame, hidden until it has rendered; a run still rendering is dropped for this one.
       pending.frame.remove()
@@ -163,85 +380,93 @@
         'load',
         () =>
           frame.contentWindow?.postMessage(
-            { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css },
+            { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css, styles },
             '*',
           ),
         { once: true },
       )
       frame.srcdoc = frameDoc(runtime)
       pending = { frame, id: reply.id }
+      pendingLogs = []
       box.append(frame)
     })
 
+    // The Console's lines: a run still rendering keeps its own until it becomes the preview. At most 500 are kept.
+    let pendingLogs = noLogs()
+    const keep = (list, line) => [...list, line].slice(-500)
     const onMessage = (event) => {
       const data = event.data
       if (event.source === pending.frame.contentWindow && data?.id === pending.id) {
-        // The run has rendered (or failed): it becomes the preview.
+        if (data.log) {
+          pendingLogs = keep(pendingLogs, data.log)
+          return
+        }
+        // The run has rendered (or failed): it becomes the preview, with its console.
         visible.frame.remove()
         visible = pending
         visible.frame.hidden = false
         pending = { frame: document.createElement('iframe'), id: 0 }
         errors = data.error ? [data.error] : []
+        logs = data.error ? keep(pendingLogs, { level: 'error', text: data.error }) : pendingLogs
+        pendingLogs = []
         output = { ...output, html: data.html ?? '' }
-      } else if (event.source === visible.frame.contentWindow && data?.id === visible.id && data.error) {
-        errors = [data.error] // thrown later: an event handler, a timer
+      } else if (event.source === visible.frame.contentWindow && data?.id === visible.id) {
+        if (data.log) logs = keep(logs, data.log)
+        else if (data.error) {
+          errors = [data.error] // thrown later: an event handler, a timer
+          logs = keep(logs, { level: 'error', text: data.error })
+        }
       }
     }
 
     setSource = (source) => {
       held = false
-      area.value = source
-      paint()
+      editor.set(source) // one undoable change: Ctrl+Z brings the code before it back
+      run()
+      link(source)
+    }
+    currentSource = () => editor.get()
+    runHeld = () => setSource(editor.get())
+    runNow = () => {
+      if (held) return runHeld()
+      clearTimeout(timer)
       run()
     }
-    currentSource = () => area.value
-    runHeld = () => setSource(area.value)
 
-    area.addEventListener('input', () => {
-      typed = true
-      held = false
-      paint()
-      clearTimeout(timer)
-      timer = setTimeout(run, 250)
-    })
-    area.addEventListener('scroll', sync)
-    area.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        escaped = true
-        return
-      }
-      if (event.key === 'Tab' && !escaped && !event.shiftKey) {
-        event.preventDefault()
-        // insertText keeps the browser's undo history; setRangeText where it isn't supported.
-        if (!document.execCommand('insertText', false, '  ')) {
-          area.setRangeText('  ', area.selectionStart, area.selectionEnd, 'end')
-          area.dispatchEvent(new Event('input'))
-        }
-      }
-      escaped = false
-    })
     addEventListener('message', onMessage)
     onDispose(() => {
       removeEventListener('message', onMessage)
+      themeWatch.disconnect()
+      typing.stop()
+      removeEventListener('resize', place)
+      scheme.removeEventListener('change', readDark)
       clearTimeout(timer)
+      clearTimeout(saving)
       worker.terminate()
     })
 
     // Text typed before this ran (a slow load) is kept; otherwise the shared code, or the first example.
-    if (area.value) {
-      typed = true
-      setSource(area.value)
-    }
+    if (typed) setSource(editor.get())
     decode(location.hash.slice(1)).then((shared) => {
       if (!typed && shared !== undefined) {
-        loaded = area.value = shared
-        paint()
+        const files = unpack(shared)
+        loaded = files.app
+        setStyles(files.styles)
+        editor.set(files.app)
+        link(files.app)
         held = true
+      } else if (!typed && savedDraft()) {
+        // The code from the last visit; an example asks before replacing it (it isn't one that was loaded).
+        const files = unpack(savedDraft() ?? '')
+        loaded = ''
+        setStyles(files.styles)
+        setSource(files.app)
+        say('Your last code is back.')
       } else if (!typed) {
         loaded = starters[0].source
         setSource(loaded)
       }
-      area.closest('.repl')?.setAttribute('data-ready', '')
+      box.closest('.repl')?.setAttribute('data-ready', '')
     })
   }
 </script>
@@ -252,31 +477,200 @@
     <label class="repl-examples">
       <span class="repl-examples-text">Example</span>
       <select (change)="pick($event.target)">
-        <option value="">Choose…</option>
+        <option value="">Examples…</option>
         @for (s of starters; track s.name) {
           <option [value]="s.name">{{ s.name }}</option>
         }
       </select>
     </label>
-    <button type="button" class="repl-button" (click)="share()">Share</button>
-    <p class="repl-status" role="status">{{ status }}</p>
-    <p id="repl-keys" class="repl-help">Tab indents · Esc, then Tab, leaves the editor</p>
-  </div>
-  <div class="repl-panes" [style]="'--split: ' + split + '%'">
-    <div class="repl-editor-pane">
-      <div class="repl-editor">
-        <pre id="repl-lines" class="repl-lines" aria-hidden="true">1</pre>
-        <pre id="repl-highlight" aria-hidden="true"></pre>
-        <textarea
-          id="repl-code"
-          aria-label="Component source"
-          aria-describedby="repl-keys"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-        ></textarea>
+    {{-- One tab stop, the arrows inside it (ui-primitives' toolbar); the icon buttons are named by their tooltips. --}}
+    <ui-toolbar label="Playground actions" class="repl-actions">
+      <ui-tooltip-trigger
+        target="repl-format-tip"
+        class="repl-button repl-icon"
+        aria-label="Format"
+        aria-keyshortcuts="Shift+Alt+F"
+        (click)="tidy()"
+      >
+        <icon name="lucide:wand-sparkles" />
+      </ui-tooltip-trigger>
+      <ui-tooltip id="repl-format-tip" side="bottom">Format · Shift+Alt+F</ui-tooltip>
+      <ui-tooltip-trigger
+        target="repl-settings-tip"
+        class="repl-button repl-icon repl-cog"
+        aria-label="Editor settings"
+        aria-controls="repl-settings"
+        (pointerdown)="pressCog()"
+        (click)="toggleSettings($event)"
+      >
+        <icon name="lucide:settings" />
+      </ui-tooltip-trigger>
+      <ui-tooltip id="repl-settings-tip" side="bottom">Editor settings</ui-tooltip>
+      @if (!settings.autoRun) {
+        <ui-tooltip-trigger
+          target="repl-run-tip"
+          class="repl-button repl-icon"
+          aria-label="Run"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          (click)="runNow()"
+        >
+          <icon name="lucide:play" />
+        </ui-tooltip-trigger>
+        <ui-tooltip id="repl-run-tip" side="bottom">Run · Ctrl+Enter</ui-tooltip>
+      }
+      <ui-toolbar-separator />
+      <button type="button" class="repl-button repl-share" (click)="share()">Share</button>
+    </ui-toolbar>
+    <div id="repl-settings" class="repl-settings" popover>
+      <h2>Settings</h2>
+      <div class="repl-field">
+        <label for="repl-layout">Layout</label>
+        <select id="repl-layout" (change)="change({ layout: $event.target.value })">
+          @for (l of LAYOUTS; track l.key) {
+            <option [value]="l.key" [selected]="settings.layout === l.key">{{ l.label }}</option>
+          }
+        </select>
       </div>
-      <div aria-live="polite">
+      <div class="repl-field">
+        <label for="repl-theme">Theme</label>
+        <select id="repl-theme" (change)="change({ theme: $event.target.value })">
+          @for (t of THEMES; track t.key) {
+            <option [value]="t.key" [selected]="settings.theme === t.key">{{ t.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="repl-size" role="group" aria-labelledby="repl-size-label">
+        <span id="repl-size-label">Font size</span>
+        <button type="button" aria-label="Smaller text" (click)="bump(-1)" [disabled]="settings.size <= SIZE.min">
+          −
+        </button>
+        <output aria-live="polite">{{ settings.size }}px</output>
+        <button type="button" aria-label="Larger text" (click)="bump(1)" [disabled]="settings.size >= SIZE.max">
+          +
+        </button>
+      </div>
+      <div class="repl-field">
+        <label for="repl-font">Font</label>
+        <select id="repl-font" (change)="change({ font: $event.target.value })">
+          @for (f of FONTS; track f.key) {
+            <option [value]="f.key" [selected]="settings.font === f.key">{{ f.label }}</option>
+          }
+        </select>
+      </div>
+      <label class="repl-check">
+        <input type="checkbox" [checked]="settings.wrap" (change)="change({ wrap: $event.target.checked })" />
+        <span>Wrap long lines</span>
+      </label>
+      <label class="repl-check">
+        <input type="checkbox" [checked]="settings.autoRun" (change)="change({ autoRun: $event.target.checked })" />
+        <span>Run as you type</span>
+      </label>
+      <h3>Keyboard</h3>
+      <p id="repl-keys" class="repl-keys">
+        Ctrl+Enter runs · Ctrl+S shares · Shift+Alt+F formats · Ctrl+Space completes · Tab indents · Esc, then Tab,
+        leaves the editor
+      </p>
+    </div>
+    <p class="repl-status" role="status">
+      {{ status }}
+      @if (status) {
+        <button type="button" class="repl-status-close" aria-label="Dismiss the message" (click)="say('')">
+          <icon name="lucide:x" />
+        </button>
+      }
+    </p>
+  </div>
+  <div class="repl-switch" role="tablist" aria-label="Show" (keydown)="arrowsPane($event)">
+    <button
+      type="button"
+      role="tab"
+      id="repl-ptab-code"
+      aria-controls="repl-pane-code"
+      [aria-selected]="pane === 'code'"
+      [tabindex]="pane === 'code' ? 0 : -1"
+      (click)="pane = 'code'"
+    >
+      Code
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="repl-ptab-output"
+      aria-controls="repl-pane-output"
+      [aria-selected]="pane === 'output'"
+      [tabindex]="pane === 'output' ? 0 : -1"
+      (click)="pane = 'output'"
+    >
+      Output
+    </button>
+  </div>
+  <div class="repl-panes" [data-layout]="settings.layout" [style]="'--split: ' + split + '%'">
+    <div id="repl-pane-code" class="repl-editor-pane" [class.repl-off]="pane !== 'code'">
+      <div class="repl-files" role="tablist" aria-label="Files" (keydown)="arrowsFiles($event)">
+        <button
+          type="button"
+          role="tab"
+          id="repl-ftab-app"
+          aria-controls="repl-file-app"
+          [aria-selected]="file === 'app'"
+          [tabindex]="file === 'app' ? 0 : -1"
+          (click)="openFile('app')"
+        >
+          App.tscl
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="repl-ftab-css"
+          aria-controls="repl-file-css"
+          [aria-selected]="file === 'css'"
+          [tabindex]="file === 'css' ? 0 : -1"
+          (click)="openFile('css')"
+        >
+          styles.css
+        </button>
+      </div>
+      <div class="repl-editor" [style]="editorStyle">
+        <div
+          id="repl-file-app"
+          class="repl-file"
+          role="tabpanel"
+          aria-labelledby="repl-ftab-app"
+          [hidden]="file !== 'app'"
+        >
+          <textarea
+            id="repl-code"
+            aria-label="Component source"
+            aria-describedby="repl-keys"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+          ></textarea>
+          <p class="repl-where-key">
+            Runs:
+            <span class="key-server">Server only</span>
+            <span class="key-both">Server, then the browser</span>
+            <span class="key-live">Updated in the browser</span>
+          </p>
+        </div>
+        <div
+          id="repl-file-css"
+          class="repl-file"
+          role="tabpanel"
+          aria-labelledby="repl-ftab-css"
+          [hidden]="file !== 'css'"
+        >
+          <textarea
+            id="repl-styles-code"
+            aria-label="styles.css"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+          ></textarea>
+          <p class="repl-where-key repl-file-note">The preview's stylesheet, for every example: changes show as you type.</p>
+        </div>
+      </div>
+      <div class="repl-error-region" aria-live="polite">
         @if (errors.length) {
           <ul class="repl-errors">
             @for (e of errors; track $index) {
@@ -298,28 +692,73 @@
       (pointerdown)="drag($event)"
       (keydown)="nudge($event)"
     ></div>
-    <div class="repl-output">
-      <div class="repl-tabs" role="tablist" aria-label="Output" (keydown)="arrows($event)">
-        @for (t of TABS; track t.key) {
+    <div id="repl-pane-output" class="repl-output" [class.repl-off]="pane !== 'output'">
+      <div class="repl-top">
+        <div class="repl-tabs" role="tablist" aria-label="Output" (keydown)="arrowsTop($event)">
           <button
             type="button"
             role="tab"
-            [id]="'repl-tab-' + t.key"
-            [aria-selected]="tab === t.key"
-            [aria-controls]="t.key === 'preview' ? 'repl-panel-preview' : 'repl-panel-code'"
-            [tabindex]="tab === t.key ? 0 : -1"
-            (click)="tab = t.key"
+            id="repl-tab-preview"
+            data-key="preview"
+            [aria-selected]="view === 'preview'"
+            aria-controls="repl-panel-preview"
+            [tabindex]="view === 'preview' ? 0 : -1"
+            (click)="view = 'preview'"
           >
-            {{ t.label }}
+            Preview
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="repl-tab-debug"
+            data-key="debug"
+            [aria-selected]="view === 'debug'"
+            aria-controls="repl-panel-debug"
+            [tabindex]="view === 'debug' ? 0 : -1"
+            (click)="view = 'debug'"
+          >
+            Debug
+          </button>
+        </div>
+        @if (view === 'preview') {
+          <select class="repl-device" aria-label="Preview width" (change)="change({ device: $event.target.value })">
+            @for (d of DEVICES; track d.key) {
+              <option [value]="d.key" [selected]="settings.device === d.key">{{ d.label }}</option>
+            }
+          </select>
         }
+        @if (sizeText) {
+          <p
+            class="repl-js-size"
+            [title]="
+              gzip
+                ? 'The component\'s browser code, gzipped (as compiled, before minifying; the runtime is extra)'
+                : 'Nothing runs in the browser: the page is HTML'
+            "
+          >
+            {{ sizeText }}
+          </p>
+        }
+        <button
+          type="button"
+          class="repl-console-toggle"
+          aria-controls="repl-console"
+          [aria-pressed]="consoleOpen"
+          [aria-label]="errorCount ? 'Console, ' + errorCount + (errorCount === 1 ? ' error' : ' errors') : 'Console'"
+          (click)="consoleOpen = !consoleOpen"
+        >
+          Console
+          @if (errorCount) {
+            <span class="repl-count" aria-hidden="true">{{ errorCount }}</span>
+          }
+        </button>
       </div>
       <div
         id="repl-panel-preview"
         class="repl-panel"
         role="tabpanel"
         aria-labelledby="repl-tab-preview"
-        [hidden]="tab !== 'preview'"
+        [hidden]="view !== 'preview'"
       >
         @if (held) {
           <div class="repl-held">
@@ -327,17 +766,62 @@
             <button type="button" class="repl-button" aria-label="Run the shared code" (click)="runHeld()">Run</button>
           </div>
         }
-        <div id="repl-preview" class="repl-preview"></div>
+        <div
+          id="repl-preview"
+          class="repl-preview"
+          [data-device]="settings.device === 'full' ? null : settings.device"
+          [style]="settings.device === 'full' ? '' : '--device: ' + settings.device + 'px'"
+        ></div>
       </div>
       <div
-        id="repl-panel-code"
-        class="repl-panel"
+        id="repl-panel-debug"
+        class="repl-panel repl-debug"
         role="tabpanel"
-        [aria-labelledby]="'repl-tab-' + tab"
-        [hidden]="tab === 'preview'"
+        aria-labelledby="repl-tab-debug"
+        [hidden]="view !== 'debug'"
       >
-        <pre class="repl-out" tabindex="0"><code>{{ code }}</code></pre>
+        <div class="repl-tabs repl-subtabs" role="tablist" aria-label="Debug" (keydown)="arrowsDebug($event)">
+          @for (t of TABS; track t.key) {
+            <button
+              type="button"
+              role="tab"
+              [id]="'repl-dtab-' + t.key"
+              [data-key]="t.key"
+              [aria-selected]="tab === t.key"
+              aria-controls="repl-dpanel-code"
+              [tabindex]="tab === t.key ? 0 : -1"
+              (click)="tab = t.key"
+            >
+              {{ t.label }}
+            </button>
+          }
+        </div>
+        <div id="repl-dpanel-code" class="repl-panel" role="tabpanel" [aria-labelledby]="'repl-dtab-' + tab">
+          <pre class="repl-out" tabindex="0"><code>{{ code }}</code></pre>
+        </div>
       </div>
+      <section id="repl-console" class="repl-console" aria-label="Console" [hidden]="!consoleOpen">
+        <div class="repl-console-bar">
+          <button type="button" class="repl-button" (click)="logs = []" [disabled]="!logs.length">Clear</button>
+        </div>
+        @if (logs.length) {
+          <ol class="repl-logs" tabindex="0" aria-label="Console lines">
+            @for (l of logs; track $index) {
+              <li [class]="'repl-log ' + l.level">
+                @if (l.where) {
+                  <span class="repl-where">{{ l.where }}</span>
+                }
+                <span class="repl-text">{{ l.text }}</span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="repl-empty">
+            Nothing logged. <code>console.log</code> in your component shows here, marked server (the render) or browser
+            (the island).
+          </p>
+        }
+      </section>
     </div>
   </div>
   <noscript><p>The playground needs JavaScript: it compiles your component in the page.</p></noscript>

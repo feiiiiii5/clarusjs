@@ -2,6 +2,7 @@
 // the layout), then compiles like any page. Build-time only: nothing here reaches the browser.
 import { existsSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
+import { deflateRawSync } from 'node:zlib'
 import MarkdownIt from 'markdown-it'
 import { parse as parseYaml } from 'yaml'
 import type { LanguageRegistration } from 'shiki/core'
@@ -36,6 +37,12 @@ export type MarkdownOptions = {
    * @see https://clarusjs.com/reference/content
    */
   copy?: { tag: string; from: string; label?: boolean }
+  /**
+   * A block marked `:playground` (```tscl :playground) gets an "Open in playground" link: `href#<code>`, the code
+   * deflate-raw compressed and base64url encoded, as the clarusjs playground reads its share links. Plain HTML, no
+   * script; style it with `.open-playground`.
+   */
+  playground?: { href: string; label?: string }
   /**
    * Render ```mermaid blocks as diagrams: each becomes its source in `<pre class="mermaid">` (not highlighted) with your
    * diagram component after it, `<tag attach="visible" />`, which draws it in the browser. theme-docs ships one:
@@ -373,6 +380,10 @@ function renderer(options: MarkdownOptions): Md {
     if (lineNumbers) {
       const count = code.replace(/\n$/, '').split('\n').length
       out += `<div class="line-numbers-column" aria-hidden="true">${Array.from({ length: count }, (_, n) => `<span>${n + 1}</span>`).join('')}</div>`
+    }
+    if (options.playground && /(^|\s):playground\b/.test(info)) {
+      const hash = deflateRawSync(code).toString('base64url')
+      out += `<a class="open-playground" href="${escapeHtml(options.playground.href)}#${hash}">${escapeHtml(options.playground.label ?? 'Open in playground')}</a>`
     }
     if (options.copy) {
       // With label: its name says which block it copies (#916): the title, else the language.

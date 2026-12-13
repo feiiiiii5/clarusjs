@@ -8,6 +8,10 @@ import { noInlineStyle } from './src/lint/no-inline-style.ts'
 import pkg from '../clarusjs/package.json' with { type: 'json' }
 
 export default defineConfig({
+  // The playground's Format loads Prettier in the browser: the clarusjs plugin's `prettier` import is its browser build.
+  resolve: { alias: [{ find: /^prettier$/, replacement: 'prettier/standalone' }] },
+  // ES-module workers split: Format's Prettier loads on its first use, not with the compile worker.
+  worker: { format: 'es' },
   // Fonts stay files: Vite would inline the small subsets as data: URIs, which the site's CSP (font-src 'self') refuses.
   build: { assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined) },
   plugins: [
@@ -31,6 +35,8 @@ export default defineConfig({
       // Rendered on every request; on Netlify, by a function (see the Server demo page).
       routes: { '/server-demo': 'server', '/tour/*': 'client', '/members/*': 'server', '/demos/slow-report': 'server' },
       adapter: 'netlify',
+      // The playground's # holds code (share links, Open in playground), not an id: not checked as an anchor.
+      links: { ignore: ['/repl'] },
       // Moving between pages swaps the page instead of reloading it (see the Fragment navigation guide).
       fragments: true,
       // A Content-Security-Policy, reported but not enforced (see the Deploy guide): the browser tests check that no
@@ -71,6 +77,8 @@ export default defineConfig({
         container: { tag: 'callout', from: '@clarusjs/theme-docs/callout.tscl' },
         // Every highlighted code block gets the site's copy button (an island that loads on first use).
         copy: { tag: 'copy', from: '@clarusjs/theme-docs/copy.tscl', label: true },
+        // ```tscl :playground samples get an "Open in playground" link (#1390): the code in the link, no script.
+        playground: { href: '/repl' },
         // ```mermaid blocks are diagrams, drawn by the theme's component when they scroll into view.
         mermaid: { tag: 'diagram', from: '@clarusjs/theme-docs/mermaid.tscl' },
         // ::: code-group sdk: groups of a name switch together, and remember the reader's pick.

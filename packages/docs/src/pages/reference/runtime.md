@@ -41,7 +41,7 @@ A `Signal<T>`: `get()`, `set(value)`, and `initial`.
 
 **In an island:**
 
-```tscl
+```tscl :playground
 <script>
   let count = state(0)
 </script>
@@ -72,7 +72,7 @@ A value computed from other signals, kept up to date as they change. Read-only.
 
 ### Usage
 
-```tscl
+```tscl :playground
 <script>
   let price = state(20)
   let quantity = state(3)

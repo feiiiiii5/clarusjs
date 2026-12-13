@@ -18,9 +18,17 @@ const docs = items(docSections)
 const pages = [{ path: '/', title: 'clarusjs' }, ...items(sections)]
 // The playground (/repl) ships its compiler on purpose (e2e/repl.spec.ts checks no other page does).
 const guides = docs.filter((d) => d.path !== '/repl')
-// axe reads computed colours: let animations (a lesson step fading in) finish first, or it sees them mid-fade.
+// axe reads computed colours: let animations (a lesson step fading in) finish first, or it sees them mid-fade. Only
+// ones that end: a loop (the home's rockets bobbing) or a scroll-driven one never does.
 const axe = async (page: Page) => {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
   return new AxeBuilder({ page })
 }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -334,30 +342,49 @@ test('#1207: the chrome\'s buttons and inputs use the page\'s font, and the them
   expect(fonts.search).toBe(fonts.body)
   const toggle = page.locator('cl-island[c="theme-toggle"] button')
   await expect(page.locator('cl-island[c="theme-toggle"]')).toHaveAttribute('data-cl-ready', '')
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     await expect(toggle.locator('svg')).toHaveCount(1)
     await expect(toggle).not.toContainText(/[◐☾☀]/)
     await toggle.click()
   }
 })
 
-test('theme toggle cycles system → light → dark and is remembered across pages', async ({ page }) => {
+test('#1380: the theme toggle has two states, light and dark: it starts from the system and a click flips and remembers it', async ({ page }) => {
+  const island = page.locator('cl-island[c="theme-toggle"]')
+  const toggle = island.locator('button')
+  const html = page.locator('html')
+  // No choice yet: it shows the system's scheme and follows it, setting nothing
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/guide/islands')
-  const toggle = page.locator('cl-island[c="theme-toggle"] button')
-  await expect(page.locator('cl-island[c="theme-toggle"]')).toHaveAttribute('data-cl-ready', '')
-  await expect(toggle).toHaveAttribute('aria-label', /system/)
+  await expect(island).toHaveAttribute('data-cl-ready', '')
+  await expect(toggle).toHaveAttribute('aria-label', 'Light theme (switch to dark)')
+  await expect(html).not.toHaveAttribute('data-theme', /.+/)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(toggle).toHaveAttribute('aria-label', 'Dark theme (switch to light)')
+  await page.emulateMedia({ colorScheme: 'light' })
+  // A click flips it, there and back: never a third state
   await toggle.click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await toggle.click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(html).toHaveAttribute('data-theme', 'dark')
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   expect(bg).not.toBe('rgb(251, 252, 252)') // dark tokens apply even though the system is light
-  await page.goto('/guide/build')
-  await expect(page.locator('cl-island[c="theme-toggle"]')).toHaveAttribute('data-cl-ready', '')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await toggle.click()
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/)
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  await toggle.click()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  // Remembered across pages, and over a system change
+  await page.goto('/guide/build')
+  await expect(island).toHaveAttribute('data-cl-ready', '')
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(toggle).toHaveAttribute('aria-label', 'Dark theme (switch to light)')
+  // A choice saved by the old three-state toggle ("system") counts as no choice
+  await page.evaluate(() => localStorage.setItem('clarusjs-theme', 'system'))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.reload()
+  await expect(island).toHaveAttribute('data-cl-ready', '')
+  await expect(toggle).toHaveAttribute('aria-label', 'Dark theme (switch to light)')
+  await toggle.click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
 })
 
 test('copy buttons load on first click and copy their sample', async ({ page, context }) => {
@@ -2695,7 +2722,8 @@ test('#372: the home is a bento grid: live islands in cards, columns on desktop,
   await page.goto('/')
   const bento = page.getByRole('region', { name: 'What you get' })
   const cards = bento.locator('.bento-card')
-  expect(await cards.count()).toBeGreaterThanOrEqual(7)
+  expect(await cards.count()).toBeGreaterThanOrEqual(4) // 4–8 tiles (#1376)
+  expect(await cards.count()).toBeLessThanOrEqual(8)
   for (const card of await cards.all()) await expect(card.locator('h3')).toHaveCount(1) // each card is titled
   // The list is a live card (the counter and what ships moved to the hero's console, #1204).
   await expect(bento.locator('.bento-card cl-island[c="todo"]')).toHaveCount(1)
@@ -2703,7 +2731,7 @@ test('#372: the home is a bento grid: live islands in cards, columns on desktop,
   const tops = await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
   expect(new Set(tops).size).toBeLessThan(tops.length)
   const width = (card: Locator) => card.evaluate((el) => el.getBoundingClientRect().width)
-  expect(await width(cards.filter({ has: page.locator('cl-island[c="todo"]') }))).toBeGreaterThan(await width(cards.first()))
+  expect(await width(cards.filter({ has: page.locator('cl-island[c="todo"]') }))).toBeGreaterThan(await width(cards.filter({ hasNot: page.locator('cl-island[c="todo"]') }).first()))
   // Phones: one column, nothing wider than the screen.
   await page.setViewportSize({ width: 390, height: 800 })
   const lefts = await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)))
@@ -4558,4 +4586,92 @@ test('the Zen of Clarus (/guide/zen): 14 principles, each link resolves, in the 
     expect((await page.request.get(href)).ok(), href).toBe(true)
   }
   await expect(page.locator('#sidebar a[href="/guide/zen"]').first()).toBeAttached()
+})
+
+test('#1375: the home hero\'s glowing rockets drift with the scroll, at different speeds, and stay still for reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.goto('/')
+  const rockets = page.locator('.hero .rockets')
+  await expect(rockets).toHaveAttribute('aria-hidden', 'true')
+  const svgs = rockets.locator('svg')
+  expect(await svgs.count()).toBeGreaterThanOrEqual(3)
+  expect(await rockets.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+  const y = () => svgs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top + scrollY))
+  const before = await y()
+  await page.evaluate(() => scrollTo(0, 400))
+  await page.waitForTimeout(100)
+  const moved = (await y()).map((v, i) => Math.round(before[i] - v))
+  expect(moved.every((d) => d > 0), `rose: ${moved}`).toBe(true) // each rises as the page scrolls
+  expect(new Set(moved).size, `speeds: ${moved}`).toBe(moved.length) // each at its own speed
+  // Decoration never makes the page scroll sideways, on a desktop or a phone
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  await page.setViewportSize({ width: 390, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.evaluate(() => scrollTo(0, 0))
+  const still = await y()
+  await page.evaluate(() => scrollTo(0, 400))
+  await page.waitForTimeout(100)
+  expect((await y()).map((v, i) => Math.round(v - still[i]))).toEqual(still.map(() => 0))
+})
+
+test('#1376: the home mixes layouts: a number strip, a bento sized by importance, alternating rows, then two cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.goto('/')
+  // A borderless number strip right after the hero: real figures, no card frames
+  const strip = page.getByRole('region', { name: 'clarusjs in numbers' })
+  await expect(strip).toBeVisible()
+  expect(await page.evaluate(() => document.querySelector('.hero')!.nextElementSibling!.matches('.proof'))).toBe(true)
+  const figures = strip.locator('dd')
+  expect(await figures.count()).toBeGreaterThanOrEqual(3)
+  await expect(figures.first()).toHaveText('6.1 KB')
+  for (const item of await strip.locator('dl > div').all()) {
+    expect(await item.evaluate((el) => getComputedStyle(el).borderTopWidth + getComputedStyle(el).borderBottomWidth)).toBe('0px0px')
+    expect(await item.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  }
+  // The bento: tile size carries importance, the live list is the largest by area
+  const area = (el: Element) => { const r = el.getBoundingClientRect(); return Math.round(r.width * r.height) }
+  const areas = await page.locator('.bento .bento-card').evaluateAll((els, f) => els.map((el) => ({ live: !!el.querySelector('cl-island[c="todo"]'), a: new Function('el', `return (${f})(el)`)(el) as number })), area.toString())
+  const live = areas.find((t) => t.live)!.a
+  expect(areas.filter((t) => !t.live).every((t) => t.a < live), JSON.stringify(areas)).toBe(true)
+  expect(new Set(areas.map((t) => Math.round(t.a / 1000))).size).toBeGreaterThan(1) // not all equal
+  // Alternating rows: text beside its visual, sides swapped, no card frame
+  const rows = page.locator('.feature-row')
+  expect(await rows.count()).toBeGreaterThanOrEqual(2)
+  const side = (i: number) => rows.nth(i).evaluate((el) => {
+    const text = el.querySelector('.feature-text')!.getBoundingClientRect(), visual = el.querySelector('.feature-visual')!.getBoundingClientRect()
+    return { textLeft: text.left < visual.left, sameRow: Math.abs(text.top - visual.top) < text.height }
+  })
+  const [first, second] = [await side(0), await side(1)]
+  expect(first.sameRow && second.sameRow).toBe(true)
+  expect(first.textLeft).not.toBe(second.textLeft)
+  for (const row of await rows.all()) expect(await row.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
+  // Phones: everything stacks, nothing scrolls sideways
+  await page.setViewportSize({ width: 390, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  const stacked = await rows.first().evaluate((el) => el.querySelector('.feature-text')!.getBoundingClientRect().bottom <= el.querySelector('.feature-visual')!.getBoundingClientRect().top + 1)
+  expect(stacked).toBe(true)
+})
+
+test('#1377: the home points to clarusjs-inspo, ui.clarusjs.com and every published package', async ({ page }) => {
+  await page.goto('/')
+  const family = page.getByRole('region', { name: 'The clarusjs family' })
+  await expect(family).toBeVisible()
+  // The two sites, each with what it's for
+  await expect(family.locator('a[href="https://inspo.clarusjs.com"]')).toHaveCount(1)
+  await expect(family.locator('a[href="https://ui.clarusjs.com"]')).toHaveCount(1)
+  await expect(family).toContainText('inspo.clarusjs.com/mcp')
+  // Every published package (not private), by name, each linking to npm
+  const { readdirSync, readFileSync, existsSync } = await import('node:fs')
+  const root = new URL('../../', import.meta.url).pathname
+  const published = readdirSync(root).map((d) => `${root}${d}/package.json`).filter((f) => existsSync(f))
+    .map((f) => JSON.parse(readFileSync(f, 'utf8'))).filter((p) => !p.private).map((p) => p.name as string)
+  expect(published.length).toBeGreaterThanOrEqual(10)
+  for (const name of published) await expect(family.locator(`a[href="https://www.npmjs.com/package/${name}"]`), name).toHaveCount(1)
+  // A list, not cards: rows without frames; on a phone nothing scrolls sideways
+  expect(await family.locator('.packages li').first().evaluate((el) => getComputedStyle(el).borderLeftWidth + getComputedStyle(el).backgroundColor)).toBe('0pxrgba(0, 0, 0, 0)')
+  await page.setViewportSize({ width: 390, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
 })

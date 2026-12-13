@@ -75,7 +75,7 @@ The whole clock is in `src/components/flip-clock.tscl` on this site: about 30 li
 
 To animate what leaves too, wrap an island's `@if` in `@transition`, with a name. It works inside a page; it isn't the browser's view transitions, which animate page changes (below). The branch that's going stays in the page until its transition ends, and the one that's coming in gets classes to start from. These are Vue's classes, with your name as the prefix:
 
-```tscl [src/components/info-panel.tscl]
+```tscl [src/components/info-panel.tscl] :playground
 <script>
   let open = state(true)
 </script>
