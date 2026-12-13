@@ -3,11 +3,12 @@
 // syntax marked on top ({{ }}, @if / @for blocks), compile errors as diagnostics on their line, and Tab that indents
 // (Esc, then Tab, leaves the editor, as CodeMirror does with indentWithTab).
 import { indentWithTab, isolateHistory } from '@codemirror/commands'
+import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { type Diagnostic, lintGutter, setDiagnostics } from '@codemirror/lint'
-import { Compartment, EditorState, type Extension, RangeSet, StateEffect, StateField } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, Prec, RangeSet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, hoverTooltip, type KeyBinding, keymap, MatchDecorator, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { basicSetup } from 'codemirror'
@@ -23,6 +24,10 @@ const colours = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.modifier], color: 'var(--ed-keyword)' },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--ed-bind)' },
   { tag: [t.number, t.bool, t.null], color: 'var(--ed-literal)' },
+  // styles.css: properties, class and pseudo selectors, units and colours
+  { tag: t.propertyName, color: 'var(--ed-attr)' },
+  { tag: [t.className, t.labelName, t.constant(t.className)], color: 'var(--ed-tag)' },
+  { tag: [t.unit, t.atom, t.color], color: 'var(--ed-literal)' },
 ])
 
 // clarusjs's syntax over the HTML: block keywords (@if, @for, @else…) and {{ interpolations }}.
@@ -168,7 +173,8 @@ export function createEditor(area: HTMLTextAreaElement, changed: (source: string
   const wrapping = new Compartment()
   const extensions: Extension[] = [
     basicSetup,
-    keymap.of([...keys, indentWithTab]),
+    Prec.highest(keymap.of(keys)), // the page's keys win over basicSetup's (its Mod-Enter inserts a line)
+    keymap.of([indentWithTab]),
     html({ autoCloseTags: true }),
     syntaxHighlighting(colours),
     tscl(/@(?:if|else if|else|for|empty|switch|case|default|let)\b/g, 'cm-tscl-block'),
@@ -234,6 +240,46 @@ export function createEditor(area: HTMLTextAreaElement, changed: (source: string
       compileMarks = [{ from: to === from ? line.from : from, to, severity: 'error', message: at[3]! }]
       typeMarks = [] // for code that no longer compiles
       mark()
+    },
+  }
+}
+
+/** The styles.css file's editor (#1389): the same look and keys, CSS's language; `changed` runs after each edit. */
+export function createCssEditor(area: HTMLTextAreaElement, changed: (text: string) => void, keys: KeyBinding[] = []) {
+  let quiet = false
+  const wrapping = new Compartment()
+  const view = new EditorView({
+    state: EditorState.create({
+      doc: area.value,
+      extensions: [
+        basicSetup,
+        Prec.highest(keymap.of(keys)),
+        keymap.of([indentWithTab]),
+        css(),
+        syntaxHighlighting(colours),
+        wrapping.of([]),
+        theme,
+        EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'styles.css', 'aria-describedby': 'repl-keys', autocapitalize: 'off', spellcheck: 'false' }),
+        EditorView.updateListener.of((u) => {
+          if (!u.docChanged) return
+          area.value = u.state.doc.toString()
+          if (!quiet) changed(area.value)
+        }),
+      ],
+    }),
+  })
+  area.hidden = true
+  area.after(view.dom)
+  return {
+    view,
+    get: () => view.state.doc.toString(),
+    set(text: string) {
+      quiet = true
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, annotations: isolateHistory.of('full') })
+      quiet = false
+    },
+    wrap(on: boolean) {
+      view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []) })
     },
   }
 }

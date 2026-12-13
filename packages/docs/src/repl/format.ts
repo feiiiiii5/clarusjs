@@ -3,7 +3,8 @@
 // main thread); Prettier and its parsers load on the first use only.
 import * as tscl from '@clarusjs/prettier-plugin'
 
-export async function format(source: string): Promise<string> {
+/** `source` formatted: a .tscl component, or with `css`, the styles.css file (#1389). */
+export async function format(source: string, css = false): Promise<string> {
   const [prettier, html, angular, babel, estree, typescript, postcss] = await Promise.all([
     import('prettier/standalone'),
     import('prettier/plugins/html'),
@@ -14,8 +15,8 @@ export async function format(source: string): Promise<string> {
     import('prettier/plugins/postcss'),
   ])
   return prettier.format(source, {
-    parser: 'tscl',
-    filepath: 'App.tscl',
+    parser: css ? 'css' : 'tscl',
+    filepath: css ? 'styles.css' : 'App.tscl',
     plugins: [tscl, html, angular, babel, estree, typescript, postcss],
   })
 }

@@ -204,3 +204,20 @@ test('review: :scroll and :wrap come out of a code group\'s name only; other tex
   // A container's title is as written: two spaces stay two
   expect(md('::: tip Mind  the gap\nx\n:::\n')).toContain('Mind  the gap')
 })
+
+// #1390: a sample marked :playground gets a link that opens it in the playground (the code in the hash, deflate-raw and
+// base64url, as the playground's share links): plain HTML, no script.
+test(':playground links the block to the playground, its code in the link', async () => {
+  const { inflateRawSync } = await import('node:zlib')
+  const code = '<script>\n  let n = state(0)\n</script>\n<button (click)="n++">{{ n }}</button>\n'
+  const out = md('```tscl :playground\n' + code + '```\n', { playground: { href: '/repl' } })
+  const href = /<a class="open-playground" href="([^"]+)"[^>]*>Open in playground<\/a>/.exec(out)?.[1]
+  expect(href).toMatch(/^\/repl#[A-Za-z0-9_-]+$/)
+  const hash = href!.split('#')[1]!
+  expect(inflateRawSync(Buffer.from(hash.replace(/-/g, '+').replace(/_/g, '/'), 'base64')).toString()).toBe(code)
+  expect(() => compile(out, { file: 'x.tscl', target: 'server' })).not.toThrow()
+  // Unmarked blocks, or no playground option: no link; the flag isn't shown either way.
+  expect(md('```tscl\n' + code + '```\n', { playground: { href: '/repl' } })).not.toContain('open-playground')
+  expect(md('```tscl :playground\n' + code + '```\n')).not.toContain('open-playground')
+  expect(out.replace(/<[^>]+>/g, '')).not.toContain(':playground')
+})

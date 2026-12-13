@@ -11,9 +11,10 @@
   import CompileWorker from '~/repl/compile.worker.ts?worker'
   import { typesClient } from '~/repl/types-client.ts'
   import { frameDoc } from '~/repl/frame.ts'
-  import { createEditor } from '~/repl/editor.ts'
-  import { FONTS, SIZE, THEMES, cssVars, defaults, load, save } from '~/repl/editor-themes.ts'
-  import { decode, encode } from '~/repl/share.ts'
+  import { createCssEditor, createEditor } from '~/repl/editor.ts'
+  import { DEVICES, FONTS, LAYOUTS, SIZE, THEMES, cssVars, defaults, load, save } from '~/repl/editor-themes.ts'
+  import { decode, encode, pack, unpack } from '~/repl/share.ts'
+  import { BASE_CSS } from '~/repl/base-css.ts'
   import { starters } from '~/repl/starters.ts'
 
   // Two views (#1389): the preview, and Debug with what the compiler made. The Console is a toggle beside them: a
@@ -27,9 +28,35 @@
 
   let errors = state([])
   let status = state('')
+  // A message in the status line: it goes after a few seconds (an error stays until closed or replaced), or with its ×.
+  let statusTimer
+  function say(text, stay = false) {
+    status = text
+    clearTimeout(statusTimer)
+    if (text && !stay) statusTimer = setTimeout(() => (status = ''), 6000)
+  }
   let view = state('preview')
   let tab = state('client')
   let consoleOpen = state(false)
+  // Files (#1389): the component, and styles.css, the preview's stylesheet (seen and changed like any file).
+  let file = state('app')
+  let openFile = (_key) => {} // set in the browser below
+  function arrowsFiles(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'app' : event.key === 'End' ? 'css' : file === 'app' ? 'css' : 'app'
+    openFile(next)
+    document.getElementById('repl-ftab-' + next)?.focus()
+  }
+  // On phones (#1389): the code and the output (preview and debug) are two tabs.
+  let pane = state('code')
+  function arrowsPane(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'code' : event.key === 'End' ? 'output' : pane === 'code' ? 'output' : 'code'
+    pane = next
+    document.getElementById('repl-ptab-' + next)?.focus()
+  }
   // The browser code's gzipped size (#1388): null before the first compile, 0 when there is none.
   let gzip = state(null)
   const sizeText = derived(() => (gzip === null ? '' : gzip ? 'JS ' + (gzip / 1024).toFixed(1) + ' KB' : 'No JS'))
@@ -49,6 +76,7 @@
     settings = next
     save(next)
     applyWrap(next.wrap)
+    if (patch.autoRun === true) runNow() // back on: what's there runs
   }
   // The cog opens the settings popover. ponytail: by hand, as a <ui-tooltip-trigger> can't take popovertarget (#1256).
   // A pointer press on the cog while it's open has light dismiss close it already: the click then leaves it closed.
@@ -82,7 +110,9 @@
   // Set in the browser below.
   let setSource = (_source) => {}
   let runHeld = () => {}
+  let runNow = () => {} // Run, and Ctrl/Cmd+Enter (#1389)
   let currentSource = () => ''
+  let currentStyles = () => BASE_CSS
   let loaded = '' // the source last loaded (an example, a shared link): replacing anything else asks first
 
   function pick(select) {
@@ -99,14 +129,17 @@
   // has one (phones, Safari, Chrome on macOS and Windows), else to the clipboard. The sheet opens only within the click
   // (Safari and Android refuse it after an await, #1385), so the link is encoded as the code changes, ahead of the click.
   let linked = { source: '', hash: '' }
-  const link = (source) =>
-    encode(source).then((hash) => {
-      if (source === currentSource()) linked = { source, hash }
+  // The link holds the files (#1389): the component alone while styles.css is as it starts.
+  const link = (source) => {
+    const files = pack(source, currentStyles())
+    return encode(files).then((hash) => {
+      if (files === pack(currentSource(), currentStyles())) linked = { source: files, hash }
       return hash
     })
+  }
   function share() {
     const source = currentSource()
-    if (linked.source === source) offer(linked.hash)
+    if (linked.source === pack(source, currentStyles())) offer(linked.hash)
     else link(source).then(offer) // the code changed a moment ago: the sheet may be refused, the link still lands
   }
   function offer(hash) {
@@ -115,14 +148,14 @@
     const inBar = 'The link to this code is in the address bar.'
     if (navigator.share) {
       navigator.share({ title: 'clarusjs playground', url }).then(
-        () => (status = 'Shared. ' + inBar),
-        () => (status = inBar), // cancelled (or refused): the link is still there to copy
+        () => say('Shared. ' + inBar),
+        () => say(inBar), // cancelled (or refused): the link is still there to copy
       )
       return
     }
     navigator.clipboard.writeText(url).then(
-      () => (status = 'Link copied. It is in the address bar too.'),
-      () => (status = inBar),
+      () => say('Link copied. It is in the address bar too.'),
+      () => say(inBar),
     )
   }
 
@@ -184,6 +217,53 @@
     let visible = { frame: document.createElement('iframe'), id: 0 } // the preview on screen
     let pending = { frame: document.createElement('iframe'), id: 0 } // a run still rendering, shown once it replies
     let timer = setTimeout(() => {})
+    let saving
+    let styles = BASE_CSS // styles.css
+    currentStyles = () => styles
+    /** @type {ReturnType<typeof createCssEditor> | null} */
+    let cssEditor = null // made the first time styles.css opens
+    const postStyles = () => {
+      for (const f of [visible.frame, pending.frame]) f.contentWindow?.postMessage({ styles }, '*')
+    }
+    const styleEdited = (text) => {
+      styles = text
+      postStyles() // live: no run needed
+      link(editor.get())
+      clearTimeout(saving)
+      saving = setTimeout(() => saveDraft(pack(editor.get(), styles)), 400)
+    }
+    const setStyles = (text) => {
+      styles = text
+      cssEditor?.set(text)
+      postStyles()
+    }
+    openFile = (key) => {
+      file = key
+      if (key !== 'css' || cssEditor) return
+      const area = document.getElementById('repl-styles-code')
+      if (!(area instanceof HTMLTextAreaElement)) return
+      area.value = styles
+      const made = createCssEditor(area, styleEdited, [
+        { key: 'Shift-Alt-f', run: () => (tidy(), true) },
+        { key: 'Mod-Enter', run: () => (runNow(), true) },
+        { key: 'Mod-s', run: () => (share(), true), preventDefault: true },
+      ])
+      made.wrap(settings.wrap)
+      cssEditor = made
+    }
+    const DRAFT = 'clarusjs-repl-draft'
+    const saveDraft = (source) => {
+      try {
+        localStorage.setItem(DRAFT, source)
+      } catch {}
+    }
+    const savedDraft = () => {
+      try {
+        return localStorage.getItem(DRAFT)
+      } catch {
+        return null
+      }
+    }
     // Text typed in the textarea before this ran (a slow load) is kept: the editor starts from it.
     let typed = !!area.value // the visitor has typed: the initial source (decoded asynchronously) mustn't replace that
     settings = load()
@@ -215,9 +295,16 @@
         held = false
         link(source)
         clearTimeout(timer)
-        timer = setTimeout(run, 250)
+        if (settings.autoRun) timer = setTimeout(run, 250)
+        // Kept in this browser (#1389): back on the next visit
+        clearTimeout(saving)
+        saving = setTimeout(() => saveDraft(pack(source, styles)), 400)
       },
-      [{ key: 'Shift-Alt-f', run: () => (tidy(), true) }],
+      [
+        { key: 'Shift-Alt-f', run: () => (tidy(), true) },
+        { key: 'Mod-Enter', run: () => (runNow(), true) },
+        { key: 'Mod-s', run: () => (share(), true), preventDefault: true },
+      ],
       typing.types,
     )
     editor.view.contentDOM.addEventListener('focus', () => typing.started() || checkTypes(), { once: true })
@@ -225,9 +312,9 @@
     let formatId = 0
     let formatting = '' // the source sent: typed over meanwhile, the answer is dropped
     tidy = () => {
-      status = 'Formatting…'
-      formatting = editor.get()
-      worker.postMessage({ id: --formatId, source: formatting, format: true })
+      say('Formatting…', true)
+      formatting = file === 'css' && cssEditor ? cssEditor.get() : editor.get()
+      worker.postMessage({ id: --formatId, source: formatting, format: file === 'css' ? 'css' : true })
     }
 
     // The settings popover opens under its cog, right-aligned to it and kept inside the window.
@@ -241,7 +328,10 @@
     }
     panel?.addEventListener('toggle', place)
     addEventListener('resize', place)
-    applyWrap = (on) => editor.wrap(on)
+    applyWrap = (on) => {
+      editor.wrap(on)
+      cssEditor?.wrap(on)
+    }
     editor.wrap(settings.wrap)
 
     const run = () => worker.postMessage({ id: ++seq, source: editor.get() })
@@ -250,11 +340,18 @@
       const reply = event.data
       if (reply.id < 0) {
         if (reply.id !== formatId) return
-        if (editor.get() !== formatting) return (status = '')
-        if ('formatError' in reply) status = "Can't format: " + reply.formatError.split('\n')[0]
+        const target = file === 'css' && cssEditor ? cssEditor : editor // the file Format was pressed on
+        if (target.get() !== formatting) return say('')
+        if ('formatError' in reply) say("Can't format: " + reply.formatError.split('\n')[0], true)
         else {
-          if (reply.formatted !== editor.get()) editor.edit(reply.formatted)
-          status = 'Formatted.'
+          if (reply.formatted !== target.get()) {
+            if (target === editor) editor.edit(reply.formatted)
+            else {
+              target.set(reply.formatted)
+              styleEdited(reply.formatted)
+            }
+          }
+          say('Formatted.')
         }
         return
       }
@@ -283,7 +380,7 @@
         'load',
         () =>
           frame.contentWindow?.postMessage(
-            { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css },
+            { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css, styles },
             '*',
           ),
         { once: true },
@@ -330,6 +427,11 @@
     }
     currentSource = () => editor.get()
     runHeld = () => setSource(editor.get())
+    runNow = () => {
+      if (held) return runHeld()
+      clearTimeout(timer)
+      run()
+    }
 
     addEventListener('message', onMessage)
     onDispose(() => {
@@ -339,6 +441,7 @@
       removeEventListener('resize', place)
       scheme.removeEventListener('change', readDark)
       clearTimeout(timer)
+      clearTimeout(saving)
       worker.terminate()
     })
 
@@ -346,10 +449,19 @@
     if (typed) setSource(editor.get())
     decode(location.hash.slice(1)).then((shared) => {
       if (!typed && shared !== undefined) {
-        loaded = shared
-        editor.set(shared)
-        link(shared)
+        const files = unpack(shared)
+        loaded = files.app
+        setStyles(files.styles)
+        editor.set(files.app)
+        link(files.app)
         held = true
+      } else if (!typed && savedDraft()) {
+        // The code from the last visit; an example asks before replacing it (it isn't one that was loaded).
+        const files = unpack(savedDraft() ?? '')
+        loaded = ''
+        setStyles(files.styles)
+        setSource(files.app)
+        say('Your last code is back.')
       } else if (!typed) {
         loaded = starters[0].source
         setSource(loaded)
@@ -373,19 +485,52 @@
     </label>
     {{-- One tab stop, the arrows inside it (ui-primitives' toolbar); the icon buttons are named by their tooltips. --}}
     <ui-toolbar label="Playground actions" class="repl-actions">
-      <ui-tooltip-trigger target="repl-format-tip" class="repl-button repl-icon" aria-label="Format" aria-keyshortcuts="Shift+Alt+F" (click)="tidy()">
+      <ui-tooltip-trigger
+        target="repl-format-tip"
+        class="repl-button repl-icon"
+        aria-label="Format"
+        aria-keyshortcuts="Shift+Alt+F"
+        (click)="tidy()"
+      >
         <icon name="lucide:wand-sparkles" />
       </ui-tooltip-trigger>
       <ui-tooltip id="repl-format-tip" side="bottom">Format · Shift+Alt+F</ui-tooltip>
-      <ui-tooltip-trigger target="repl-settings-tip" class="repl-button repl-icon repl-cog" aria-label="Editor settings" aria-controls="repl-settings" (pointerdown)="pressCog()" (click)="toggleSettings($event)">
+      <ui-tooltip-trigger
+        target="repl-settings-tip"
+        class="repl-button repl-icon repl-cog"
+        aria-label="Editor settings"
+        aria-controls="repl-settings"
+        (pointerdown)="pressCog()"
+        (click)="toggleSettings($event)"
+      >
         <icon name="lucide:settings" />
       </ui-tooltip-trigger>
       <ui-tooltip id="repl-settings-tip" side="bottom">Editor settings</ui-tooltip>
+      @if (!settings.autoRun) {
+        <ui-tooltip-trigger
+          target="repl-run-tip"
+          class="repl-button repl-icon"
+          aria-label="Run"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          (click)="runNow()"
+        >
+          <icon name="lucide:play" />
+        </ui-tooltip-trigger>
+        <ui-tooltip id="repl-run-tip" side="bottom">Run · Ctrl+Enter</ui-tooltip>
+      }
       <ui-toolbar-separator />
       <button type="button" class="repl-button repl-share" (click)="share()">Share</button>
     </ui-toolbar>
     <div id="repl-settings" class="repl-settings" popover>
-      <h2>Editor</h2>
+      <h2>Settings</h2>
+      <div class="repl-field">
+        <label for="repl-layout">Layout</label>
+        <select id="repl-layout" (change)="change({ layout: $event.target.value })">
+          @for (l of LAYOUTS; track l.key) {
+            <option [value]="l.key" [selected]="settings.layout === l.key">{{ l.label }}</option>
+          }
+        </select>
+      </div>
       <div class="repl-field">
         <label for="repl-theme">Theme</label>
         <select id="repl-theme" (change)="change({ theme: $event.target.value })">
@@ -396,9 +541,13 @@
       </div>
       <div class="repl-size" role="group" aria-labelledby="repl-size-label">
         <span id="repl-size-label">Font size</span>
-        <button type="button" aria-label="Smaller text" (click)="bump(-1)" [disabled]="settings.size <= SIZE.min">−</button>
+        <button type="button" aria-label="Smaller text" (click)="bump(-1)" [disabled]="settings.size <= SIZE.min">
+          −
+        </button>
         <output aria-live="polite">{{ settings.size }}px</output>
-        <button type="button" aria-label="Larger text" (click)="bump(1)" [disabled]="settings.size >= SIZE.max">+</button>
+        <button type="button" aria-label="Larger text" (click)="bump(1)" [disabled]="settings.size >= SIZE.max">
+          +
+        </button>
       </div>
       <div class="repl-field">
         <label for="repl-font">Font</label>
@@ -412,28 +561,114 @@
         <input type="checkbox" [checked]="settings.wrap" (change)="change({ wrap: $event.target.checked })" />
         <span>Wrap long lines</span>
       </label>
+      <label class="repl-check">
+        <input type="checkbox" [checked]="settings.autoRun" (change)="change({ autoRun: $event.target.checked })" />
+        <span>Run as you type</span>
+      </label>
       <h3>Keyboard</h3>
-      <p id="repl-keys" class="repl-keys">Tab indents · Shift+Alt+F formats · Ctrl+Space completes · Esc, then Tab, leaves the editor</p>
+      <p id="repl-keys" class="repl-keys">
+        Ctrl+Enter runs · Ctrl+S shares · Shift+Alt+F formats · Ctrl+Space completes · Tab indents · Esc, then Tab,
+        leaves the editor
+      </p>
     </div>
-    <p class="repl-status" role="status">{{ status }}</p>
+    <p class="repl-status" role="status">
+      {{ status }}
+      @if (status) {
+        <button type="button" class="repl-status-close" aria-label="Dismiss the message" (click)="say('')">
+          <icon name="lucide:x" />
+        </button>
+      }
+    </p>
   </div>
-  <div class="repl-panes" [style]="'--split: ' + split + '%'">
-    <div class="repl-editor-pane">
+  <div class="repl-switch" role="tablist" aria-label="Show" (keydown)="arrowsPane($event)">
+    <button
+      type="button"
+      role="tab"
+      id="repl-ptab-code"
+      aria-controls="repl-pane-code"
+      [aria-selected]="pane === 'code'"
+      [tabindex]="pane === 'code' ? 0 : -1"
+      (click)="pane = 'code'"
+    >
+      Code
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="repl-ptab-output"
+      aria-controls="repl-pane-output"
+      [aria-selected]="pane === 'output'"
+      [tabindex]="pane === 'output' ? 0 : -1"
+      (click)="pane = 'output'"
+    >
+      Output
+    </button>
+  </div>
+  <div class="repl-panes" [data-layout]="settings.layout" [style]="'--split: ' + split + '%'">
+    <div id="repl-pane-code" class="repl-editor-pane" [class.repl-off]="pane !== 'code'">
+      <div class="repl-files" role="tablist" aria-label="Files" (keydown)="arrowsFiles($event)">
+        <button
+          type="button"
+          role="tab"
+          id="repl-ftab-app"
+          aria-controls="repl-file-app"
+          [aria-selected]="file === 'app'"
+          [tabindex]="file === 'app' ? 0 : -1"
+          (click)="openFile('app')"
+        >
+          App.tscl
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="repl-ftab-css"
+          aria-controls="repl-file-css"
+          [aria-selected]="file === 'css'"
+          [tabindex]="file === 'css' ? 0 : -1"
+          (click)="openFile('css')"
+        >
+          styles.css
+        </button>
+      </div>
       <div class="repl-editor" [style]="editorStyle">
-        <textarea
-          id="repl-code"
-          aria-label="Component source"
-          aria-describedby="repl-keys"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-        ></textarea>
-        <p class="repl-where-key">
-          Runs:
-          <span class="key-server">Server only</span>
-          <span class="key-both">Server, then the browser</span>
-          <span class="key-live">Updated in the browser</span>
-        </p>
+        <div
+          id="repl-file-app"
+          class="repl-file"
+          role="tabpanel"
+          aria-labelledby="repl-ftab-app"
+          [hidden]="file !== 'app'"
+        >
+          <textarea
+            id="repl-code"
+            aria-label="Component source"
+            aria-describedby="repl-keys"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+          ></textarea>
+          <p class="repl-where-key">
+            Runs:
+            <span class="key-server">Server only</span>
+            <span class="key-both">Server, then the browser</span>
+            <span class="key-live">Updated in the browser</span>
+          </p>
+        </div>
+        <div
+          id="repl-file-css"
+          class="repl-file"
+          role="tabpanel"
+          aria-labelledby="repl-ftab-css"
+          [hidden]="file !== 'css'"
+        >
+          <textarea
+            id="repl-styles-code"
+            aria-label="styles.css"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+          ></textarea>
+          <p class="repl-where-key repl-file-note">The preview's stylesheet, for every example: changes show as you type.</p>
+        </div>
       </div>
       <div class="repl-error-region" aria-live="polite">
         @if (errors.length) {
@@ -457,55 +692,66 @@
       (pointerdown)="drag($event)"
       (keydown)="nudge($event)"
     ></div>
-    <div class="repl-output">
+    <div id="repl-pane-output" class="repl-output" [class.repl-off]="pane !== 'output'">
       <div class="repl-top">
-      <div class="repl-tabs" role="tablist" aria-label="Output" (keydown)="arrowsTop($event)">
-        <button
-          type="button"
-          role="tab"
-          id="repl-tab-preview"
-          data-key="preview"
-          [aria-selected]="view === 'preview'"
-          aria-controls="repl-panel-preview"
-          [tabindex]="view === 'preview' ? 0 : -1"
-          (click)="view = 'preview'"
-        >
-          Preview
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="repl-tab-debug"
-          data-key="debug"
-          [aria-selected]="view === 'debug'"
-          aria-controls="repl-panel-debug"
-          [tabindex]="view === 'debug' ? 0 : -1"
-          (click)="view = 'debug'"
-        >
-          Debug
-        </button>
-      </div>
-      @if (sizeText) {
-        <p
-          class="repl-js-size"
-          [title]="gzip ? 'The component\'s browser code, gzipped (as compiled, before minifying; the runtime is extra)' : 'Nothing runs in the browser: the page is HTML'"
-        >
-          {{ sizeText }}
-        </p>
-      }
-      <button
-        type="button"
-        class="repl-console-toggle"
-        aria-controls="repl-console"
-        [aria-pressed]="consoleOpen"
-        [aria-label]="errorCount ? 'Console, ' + errorCount + (errorCount === 1 ? ' error' : ' errors') : 'Console'"
-        (click)="consoleOpen = !consoleOpen"
-      >
-        Console
-        @if (errorCount) {
-          <span class="repl-count" aria-hidden="true">{{ errorCount }}</span>
+        <div class="repl-tabs" role="tablist" aria-label="Output" (keydown)="arrowsTop($event)">
+          <button
+            type="button"
+            role="tab"
+            id="repl-tab-preview"
+            data-key="preview"
+            [aria-selected]="view === 'preview'"
+            aria-controls="repl-panel-preview"
+            [tabindex]="view === 'preview' ? 0 : -1"
+            (click)="view = 'preview'"
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="repl-tab-debug"
+            data-key="debug"
+            [aria-selected]="view === 'debug'"
+            aria-controls="repl-panel-debug"
+            [tabindex]="view === 'debug' ? 0 : -1"
+            (click)="view = 'debug'"
+          >
+            Debug
+          </button>
+        </div>
+        @if (view === 'preview') {
+          <select class="repl-device" aria-label="Preview width" (change)="change({ device: $event.target.value })">
+            @for (d of DEVICES; track d.key) {
+              <option [value]="d.key" [selected]="settings.device === d.key">{{ d.label }}</option>
+            }
+          </select>
         }
-      </button>
+        @if (sizeText) {
+          <p
+            class="repl-js-size"
+            [title]="
+              gzip
+                ? 'The component\'s browser code, gzipped (as compiled, before minifying; the runtime is extra)'
+                : 'Nothing runs in the browser: the page is HTML'
+            "
+          >
+            {{ sizeText }}
+          </p>
+        }
+        <button
+          type="button"
+          class="repl-console-toggle"
+          aria-controls="repl-console"
+          [aria-pressed]="consoleOpen"
+          [aria-label]="errorCount ? 'Console, ' + errorCount + (errorCount === 1 ? ' error' : ' errors') : 'Console'"
+          (click)="consoleOpen = !consoleOpen"
+        >
+          Console
+          @if (errorCount) {
+            <span class="repl-count" aria-hidden="true">{{ errorCount }}</span>
+          }
+        </button>
       </div>
       <div
         id="repl-panel-preview"
@@ -520,7 +766,12 @@
             <button type="button" class="repl-button" aria-label="Run the shared code" (click)="runHeld()">Run</button>
           </div>
         }
-        <div id="repl-preview" class="repl-preview"></div>
+        <div
+          id="repl-preview"
+          class="repl-preview"
+          [data-device]="settings.device === 'full' ? null : settings.device"
+          [style]="settings.device === 'full' ? '' : '--device: ' + settings.device + 'px'"
+        ></div>
       </div>
       <div
         id="repl-panel-debug"
@@ -545,12 +796,7 @@
             </button>
           }
         </div>
-        <div
-          id="repl-dpanel-code"
-          class="repl-panel"
-          role="tabpanel"
-          [aria-labelledby]="'repl-dtab-' + tab"
-        >
+        <div id="repl-dpanel-code" class="repl-panel" role="tabpanel" [aria-labelledby]="'repl-dtab-' + tab">
           <pre class="repl-out" tabindex="0"><code>{{ code }}</code></pre>
         </div>
       </div>
@@ -570,7 +816,10 @@
             }
           </ol>
         } @else {
-          <p class="repl-empty">Nothing logged. <code>console.log</code> in your component shows here, marked server (the render) or browser (the island).</p>
+          <p class="repl-empty">
+            Nothing logged. <code>console.log</code> in your component shows here, marked server (the render) or browser
+            (the island).
+          </p>
         }
       </section>
     </div>

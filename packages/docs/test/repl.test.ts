@@ -120,3 +120,42 @@ describe('starters', () => {
     expect(several.map((s) => s.name)).toEqual([])
   })
 })
+
+// #1389: the styles file travels with the component in share links (and autosave), only when it was changed.
+describe('pack / unpack', () => {
+  test('unchanged styles: the link is the component alone, as before (old links still open)', async () => {
+    const { pack, unpack } = await import('../src/repl/share.ts')
+    const { BASE_CSS } = await import('../src/repl/base-css.ts')
+    expect(pack('<p>hi</p>\n', BASE_CSS)).toBe('<p>hi</p>\n')
+    expect(unpack('<p>hi</p>\n')).toEqual({ app: '<p>hi</p>\n', styles: BASE_CSS })
+  })
+  test('changed styles go with it, and come back out', async () => {
+    const { pack, unpack } = await import('../src/repl/share.ts')
+    const packed = pack('<p>hi</p>\n', 'p { color: red }\n')
+    expect(packed).not.toBe('<p>hi</p>\n')
+    expect(unpack(packed)).toEqual({ app: '<p>hi</p>\n', styles: 'p { color: red }\n' })
+  })
+  test('a component that merely looks like a packed one is a component', async () => {
+    const { unpack } = await import('../src/repl/share.ts')
+    const { BASE_CSS } = await import('../src/repl/base-css.ts')
+    expect(unpack('{"nope": 1}')).toEqual({ app: '{"nope": 1}', styles: BASE_CSS })
+  })
+})
+
+// #1390: docs samples marked :playground open in the playground: each must run there, as its App, as it stands.
+test('every :playground sample in the docs compiles as the playground compiles it, without warnings', async () => {
+  const { globSync, readFileSync } = await import('node:fs')
+  const { compile } = await import('clarusjs/compiler')
+  const samples = globSync('src/pages/**/*.md').flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/```tscl[^\n]*:playground[^\n]*\n([\s\S]*?)```/g)].map((m, i) => ({ name: `${file} #${i + 1}`, source: m[1]! })),
+  )
+  expect(samples.length).toBeGreaterThanOrEqual(8)
+  const bad = samples.filter((s) => {
+    try {
+      return compile(s.source, { file: 'src/pages/App.tscl', target: 'server', clientUrl: '/app.js' }).warnings.length > 0
+    } catch {
+      return true
+    }
+  })
+  expect(bad.map((s) => s.name)).toEqual([])
+})

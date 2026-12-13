@@ -1,4 +1,23 @@
 // Share links: the source in the URL hash, deflated and base64url-encoded (no server involved).
+import { BASE_CSS } from './base-css.ts'
+
+// The files as one text (#1389): the component alone while styles.css is as it starts (old links read the same), else
+// both, under a header no component starts with.
+const PACKED = '<!--clarusjs-repl files-->\n'
+/** The component and the styles file as one text, for a link or a draft. */
+export function pack(app: string, styles: string): string {
+  return styles === BASE_CSS ? app : PACKED + JSON.stringify({ app, styles })
+}
+/** pack()'s files back; anything else is a component with the starting styles. */
+export function unpack(text: string): { app: string; styles: string } {
+  if (text.startsWith(PACKED)) {
+    try {
+      const { app, styles } = JSON.parse(text.slice(PACKED.length))
+      if (typeof app === 'string' && typeof styles === 'string') return { app, styles }
+    } catch {}
+  }
+  return { app: text, styles: BASE_CSS }
+}
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 

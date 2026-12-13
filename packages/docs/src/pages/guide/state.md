@@ -9,7 +9,7 @@ description: "Reactive state and derived values in islands, starting from the se
 
 <p class="lead"><code>state()</code> makes a value reactive and <code>derived()</code> computes from it. You read and write them as plain variables; the compiler rewrites <code>count++</code> into a signal update.</p>
 
-```tscl
+```tscl :playground
 <script>
   let count = state(0)
   const double = derived(() => count * 2)
@@ -34,7 +34,7 @@ Change state in an event handler, a function or an `effect()`, never in the temp
 
 In an island's script and its event handlers, change a state's array or object as you would any other: `items.push(x)`, `form.name = 'a'`, `todos[i].done = true`, `delete form.draft`, a Map's `set()` or a Set's `add()`. The compiler writes each one as a copy along its path, set on the state, so the page updates:
 
-```tscl
+```tscl :playground
 <script>
   let todos = state([{ text: 'milk', done: false }])
   function add(text) {

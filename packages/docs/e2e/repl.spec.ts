@@ -96,7 +96,7 @@ test.describe('the preview frame', () => {
 // The page.
 test.describe('/repl', () => {
   // The editor (CodeMirror, #1386), and the source it keeps in the page's textarea (the editor before it loads).
-  const code = (page: import('@playwright/test').Page) => page.locator('.repl-editor .cm-content')
+  const code = (page: import('@playwright/test').Page) => page.locator('#repl-file-app .cm-content')
   const source = (page: import('@playwright/test').Page) => page.locator('#repl-code')
   // The frame on screen (a run still rendering waits in a hidden one).
   const preview = (page: import('@playwright/test').Page) => page.frameLocator('#repl-preview iframe:not([hidden])')
@@ -151,13 +151,68 @@ test.describe('/repl', () => {
     await expect(divider).toHaveAttribute('aria-valuenow', /\d+/)
   })
 
-  test('on a phone the panes stack', async ({ page }) => {
+  test('#1389: on a phone the code and the output are two tabs, one shown at a time', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await open(page)
-    const editor = (await page.locator('.repl-editor-pane').boundingBox())!
-    const output = (await page.locator('.repl-output').boundingBox())!
-    expect(output.y).toBeGreaterThanOrEqual(editor.y + editor.height - 1)
+    const tabs = page.getByRole('tablist', { name: 'Show' })
+    await expect(tabs.getByRole('tab')).toHaveText(['Code', 'Output'])
+    await expect(tabs.getByRole('tab', { name: 'Code' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.repl-editor-pane')).toBeVisible()
+    await expect(page.locator('.repl-output')).toBeHidden()
+    await tabs.getByRole('tab', { name: 'Output' }).click()
+    await expect(page.locator('.repl-output')).toBeVisible()
+    await expect(page.locator('.repl-editor-pane')).toBeHidden()
+    await expect(preview(page).locator('button')).toBeVisible()
+    await expect(page.getByLabel('Preview width')).toBeHidden() // a phone's preview is a phone's width already
+    const debugTab = page.getByRole('tab', { name: 'Debug' })
+    expect(await debugTab.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true) // its name isn't cut
+    await tabs.getByRole('tab', { name: 'Output' }).focus()
+    // Arrows move between them, as tabs do
+    await page.keyboard.press('ArrowLeft')
+    await expect(tabs.getByRole('tab', { name: 'Code' })).toBeFocused()
+    await expect(page.locator('.repl-editor-pane')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    // On a wide screen there are no such tabs: both panes show
+    await page.setViewportSize({ width: 1400, height: 800 })
+    await expect(tabs).toBeHidden()
+    await expect(page.locator('.repl-output')).toBeVisible()
+    await expect(page.locator('.repl-editor-pane')).toBeVisible()
+  })
+
+  test('#1389: layouts (side by side, stacked, preview only) and preview widths, remembered', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await open(page)
+    const editor = page.locator('.repl-editor-pane')
+    const output = page.locator('.repl-output')
+    await page.getByRole('button', { name: 'Editor settings' }).click()
+    const layout = page.getByLabel('Layout')
+    await layout.selectOption('stacked')
+    let e = (await editor.boundingBox())!
+    let o = (await output.boundingBox())!
+    expect(o.y).toBeGreaterThanOrEqual(e.y + e.height - 1) // one above the other
+    expect(Math.abs(o.width - e.width)).toBeLessThan(2)
+    await layout.selectOption('preview')
+    await expect(editor).toBeHidden()
+    o = (await output.boundingBox())!
+    expect(o.width).toBeGreaterThan(1300)
+    await layout.selectOption('side')
+    e = (await editor.boundingBox())!
+    o = (await output.boundingBox())!
+    expect(o.x).toBeGreaterThan(e.x + e.width - 1) // side by side
+    await layout.selectOption('preview')
+    await page.keyboard.press('Escape')
+    // Preview width: the frame is a phone's width
+    const width = page.getByLabel('Preview width')
+    await width.selectOption('390')
+    await expect.poll(async () => Math.round((await page.locator('#repl-preview iframe:not([hidden])').boundingBox())!.width)).toBe(390)
+    await width.selectOption('full')
+    await expect.poll(async () => (await page.locator('#repl-preview iframe:not([hidden])').boundingBox())!.width).toBeGreaterThan(1000)
+    await width.selectOption('768')
+    // Remembered
+    await page.reload()
+    await expect(page.locator('.repl[data-ready]')).toBeAttached({ timeout: 20_000 })
+    await expect(editor).toBeHidden()
+    await expect(page.getByLabel('Preview width')).toHaveValue('768')
   })
 
   test('on a phone the toolbar is one row of 44px targets, and the editor\'s text is 16px (no zoom on focus)', async ({ page }) => {
@@ -169,11 +224,14 @@ test.describe('/repl', () => {
       expect(Math.abs(select.y - share.y), `${width}px`).toBeLessThan(2) // the same row
       expect(select.width, `${width}px`).toBeGreaterThan(100) // room for an example's name
       for (const box of [select, share]) expect(box.height).toBeGreaterThanOrEqual(44)
+      expect((await page.getByRole('tab', { name: 'Code' }).boundingBox())!.height).toBeGreaterThanOrEqual(44) // #1389
+      await page.getByRole('tab', { name: 'Output' }).click()
       expect((await page.getByRole('tab', { name: 'Preview' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
       expect((await page.getByRole('button', { name: /^Console/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44) // #1389
       await page.getByRole('tab', { name: 'Debug' }).click() // and Debug's own tabs
       for (const name of ['Client', 'HTML', 'Server']) expect((await page.getByRole('tab', { name }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
       await page.getByRole('tab', { name: 'Preview' }).click()
+      await page.getByRole('tab', { name: 'Code' }).click()
       expect(await code(page).evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
@@ -516,6 +574,120 @@ test.describe('/repl', () => {
     await expect(source(page)).toHaveValue('<p>mine</p>\n')
   })
 
+  test('#1389: styles.css is a file: the preview\'s stylesheet, seen and changed live, and shared with the code', async ({ page }) => {
+    await open(page)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }))
+    const files = page.getByRole('tablist', { name: 'Files' })
+    await expect(files.getByRole('tab')).toHaveText(['App.tscl', 'styles.css'])
+    await expect(preview(page).locator('button')).toBeVisible()
+    const accent = await preview(page).locator('button').evaluate((el) => getComputedStyle(el).borderTopColor)
+    await files.getByRole('tab', { name: 'styles.css' }).click()
+    const css = page.locator('#repl-file-css .cm-content')
+    await expect(page.locator('#repl-styles-code')).toHaveValue(/:where\(button\) \{/) // the default look, every rule of it
+    await expect(page.locator('#repl-file-app')).toBeHidden()
+    // An edit shows in the preview as it's typed: no run.
+    await css.focus()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.insertText('\nbutton { border-color: rgb(255, 0, 0); }\n')
+    await expect(preview(page).locator('button')).toHaveCSS('border-top-color', 'rgb(255, 0, 0)')
+    expect(accent).not.toBe('rgb(255, 0, 0)')
+    // Format works on the file that's open.
+    await page.keyboard.insertText('p{margin:0}')
+    await page.getByRole('button', { name: /^Format/ }).click()
+    await expect(page.locator('#repl-styles-code')).toHaveValue(/p \{\n  margin: 0;\n\}/)
+    // Arrows move between the files, as tabs do.
+    await files.getByRole('tab', { name: 'styles.css' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(files.getByRole('tab', { name: 'App.tscl' })).toBeFocused()
+    await expect(page.locator('#repl-file-app')).toBeVisible()
+    // The link carries both files: opened elsewhere, the changed styles come too.
+    await page.getByRole('button', { name: 'Share' }).click()
+    await expect(page.locator('.repl-status')).toContainText('Link copied')
+    const other = await page.context().newPage()
+    await open(other, '/repl' + new URL(page.url()).hash)
+    await other.getByRole('tab', { name: 'styles.css' }).click()
+    await expect(other.locator('#repl-styles-code')).toHaveValue(/border-color: rgb\(255, 0, 0\)/) // as formatted
+    // And so does the draft kept for the next visit.
+    await page.goto('/repl')
+    await page.locator('.repl[data-ready]').waitFor()
+    await expect(preview(page).locator('button')).toHaveCSS('border-top-color', 'rgb(255, 0, 0)')
+  })
+
+  test('#1390: a docs sample opens in the playground from its "Open in playground" link', async ({ page }) => {
+    await page.goto('/guide/state')
+    const block = page.locator('.code-block', { has: page.getByRole('link', { name: 'Open in playground' }) }).first()
+    const sample = (await block.locator('code').innerText()).trim()
+    await block.getByRole('link', { name: 'Open in playground' }).click()
+    await expect(page).toHaveURL(/\/repl#[A-Za-z0-9_-]+$/)
+    await page.locator('.repl[data-ready]').waitFor()
+    expect((await page.locator('#repl-code').inputValue()).trim()).toBe(sample)
+    // Held, as any link's code: read, then run.
+    await page.getByRole('button', { name: /^Run/ }).first().click()
+    await expect(preview(page).locator('body')).not.toBeEmpty()
+  })
+
+  test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
+    await open(page)
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    const status = page.locator('.repl-status')
+    await page.getByRole('button', { name: 'Share' }).click()
+    await expect(status).toContainText('Link copied')
+    await status.getByRole('button', { name: 'Dismiss the message' }).click()
+    await expect(status).toHaveText('')
+    await page.getByRole('button', { name: 'Share' }).click()
+    await expect(status).toContainText('Link copied')
+    await expect(status).toHaveText('', { timeout: 9_000 })
+  })
+
+  test('#1389: your code is kept: back after a reload, a shared link still wins, and an example asks before replacing it', async ({ page }) => {
+    await open(page)
+    await type(page, '<p>mine, kept</p>\n')
+    await expect(preview(page).locator('p')).toHaveText('mine, kept')
+    await page.waitForTimeout(600) // saved shortly after typing stops
+    await page.reload()
+    await expect(page.locator('.repl[data-ready]')).toBeAttached({ timeout: 20_000 })
+    await expect(source(page)).toHaveValue('<p>mine, kept</p>\n')
+    await expect(preview(page).locator('p')).toHaveText('mine, kept')
+    await expect(page.locator('.repl-status')).toHaveText('Your last code is back.')
+    // An example asks first
+    let asked = ''
+    page.once('dialog', (d) => ((asked = d.message()), d.dismiss()))
+    await page.getByLabel('Example').selectOption('Counter')
+    expect(asked).toContain('Replace your code')
+    await expect(source(page)).toHaveValue('<p>mine, kept</p>\n')
+  })
+
+  test('#1389: Ctrl/Cmd+Enter runs, Ctrl/Cmd+S shares, and run-as-you-type can be turned off (a Run button then)', async ({ page }) => {
+    await open(page)
+    await page.getByRole('button', { name: 'Editor settings' }).click()
+    await page.getByLabel('Run as you type').uncheck()
+    await page.keyboard.press('Escape')
+    const run = page.getByRole('toolbar', { name: 'Playground actions' }).getByRole('button', { name: 'Run' })
+    await expect(run).toBeVisible()
+    await type(page, '<p>one</p>\n')
+    await page.waitForTimeout(700)
+    await expect(preview(page).locator('p')).not.toHaveText('one') // not run yet
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect(preview(page).locator('p')).toHaveText('one')
+    await type(page, '<p>two</p>\n')
+    await run.click()
+    await expect(preview(page).locator('p')).toHaveText('two')
+    // Ctrl+S shares (not the browser's Save page)
+    await code(page).focus()
+    await page.keyboard.press('ControlOrMeta+s')
+    await expect(page).toHaveURL(/#./)
+    await expect(page.locator('.repl-status')).not.toBeEmpty()
+    // Remembered: still manual after a reload, and back on, no Run button
+    await page.reload()
+    await expect(page.locator('.repl[data-ready]')).toBeAttached({ timeout: 20_000 })
+    await expect(run).toBeVisible()
+    await page.getByRole('button', { name: 'Editor settings' }).click()
+    await page.getByLabel('Run as you type').check()
+    await expect(run).toHaveCount(0)
+  })
+
   test('the toolbar is minimal: examples on the left, actions in one toolbar (one tab stop, arrows inside), help under the cog', async ({ page }) => {
     await open(page)
     const bar = page.getByRole('toolbar', { name: 'Playground actions' })
@@ -572,7 +744,7 @@ test.describe('/repl', () => {
     await expect(stripe(1)).toHaveAttribute('title', 'Server, then the browser') // <script>
     await expect(stripe(5)).toHaveAttribute('title', 'Server only') // the h1 (line 4 is blank: no stripe)
     await expect(stripe(6)).toHaveAttribute('title', 'Updated in the browser') // the button
-    await expect(page.locator('.repl-where-key')).toContainText('Updated in the browser')
+    await expect(page.locator('.repl-where-key:not(.repl-file-note)')).toContainText('Updated in the browser')
     await expect(page.locator('.repl-js-size')).toHaveText(/JS \d+\.\d KB/)
     // No state: no JavaScript, and nothing updates in the browser
     await type(page, '<div>\n  <p>Hello</p>\n</div>\n')
@@ -617,6 +789,7 @@ test.describe('/repl', () => {
     await page.keyboard.type('{{ name.toUp', { delay: 20 })
     await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('toUpperCase', { timeout: 15_000 })
     await expect(page.locator('.cm-tooltip-autocomplete li[aria-selected]')).toHaveText(/toUpperCase/)
+    await page.waitForTimeout(200) // CodeMirror ignores Enter for 75ms after the list opens or updates (interactionDelay)
     await page.keyboard.press('Enter')
     await expect(source(page)).toHaveValue(/\{\{ name\.toUpperCase/)
   })
