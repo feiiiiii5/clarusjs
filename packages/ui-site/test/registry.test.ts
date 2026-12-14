@@ -485,7 +485,7 @@ test('button group: role="group" named by label, joining what it holds', async (
 
 test('input group: start and end addons around the field', async () => {
   expect(await render('input-group.tscl', {}, { start: 'https://', default: '<input id="u">', end: '.com' }))
-    .toBe('<div data-part="input-group"><span data-part="input-group-start">https://</span><input id="u"><span data-part="input-group-end">.com</span></div>')
+    .toBe('<div data-part="input-group" data-focus-box><span data-part="input-group-start">https://</span><input id="u"><span data-part="input-group-end">.com</span></div>')
 })
 
 test('aspect ratio: a box that keeps [ratio], 16/9 by default', async () => {
