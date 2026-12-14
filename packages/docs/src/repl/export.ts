@@ -2,6 +2,7 @@
 import clarus from '../../../clarusjs/package.json' with { type: 'json' }
 import docs from '../../package.json' with { type: 'json' }
 import editor from '../../../editor/package.json' with { type: 'json' }
+import { EDITOR_MODULES } from './prepare.ts'
 
 /** The project: the component as its only page (with styles.css), clarusjs and Vite, and how to run it. */
 export function projectFiles(app: string, styles: string): Record<string, string> {
@@ -28,8 +29,12 @@ export function projectFiles(app: string, styles: string): Record<string, string
 function editorDeps(app: string): Record<string, string> {
   const deps: Record<string, string> = {}
   const pm = editor.dependencies as Record<string, string>
-  for (const [, name] of app.matchAll(/from\s+['"](@clarusjs\/editor|prosemirror-[a-z]+)(?:\/[^'"]*)?['"]/g)) {
-    deps[name!] = name === '@clarusjs/editor' ? '^' + editor.version : pm[name!] ?? 'latest'
+  // Only the modules the playground runs (EDITOR_MODULES), at the editor's own versions: a name from shared code never
+  // reaches package.json (a made-up `prosemirror-…` would be installed from npm by whoever runs it).
+  for (const [, name] of app.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+    if (!EDITOR_MODULES.includes(name!)) continue
+    const version = name === '@clarusjs/editor' ? '^' + editor.version : pm[name!]
+    if (version) deps[name!] = version
   }
   return deps
 }

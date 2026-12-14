@@ -30,6 +30,11 @@ test('code that imports the editor gets it (and the ProseMirror modules it impor
   expect(deps['@clarusjs/editor']).toMatch(/^\^\d+\.\d+\.\d+/)
   expect(deps['prosemirror-commands']).toMatch(/^\^\d/)
   expect(deps['prosemirror-inputrules']).toBeUndefined()
+  // A name the playground doesn't run never reaches package.json, nor does one at `latest`.
+  const odd = "<script>\n  import { x } from 'prosemirror-evil'\n  import { y } from 'left-pad'\n  import { z } from 'prosemirror-model'\n</script>\n<div></div>\n"
+  const oddDeps = JSON.parse(projectFiles(odd, '')['package.json']!).dependencies
+  expect(Object.keys(oddDeps).sort()).toEqual(['clarusjs', 'prosemirror-model'])
+  expect(Object.values(oddDeps)).not.toContain('latest')
 })
 
 test('the zip holds the files, byte for byte', () => {
