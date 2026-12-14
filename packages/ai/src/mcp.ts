@@ -12,6 +12,7 @@ const icons = await import('clarusjs/icons').catch(() => undefined)
 import { runClarus } from './clarus.ts'
 import { loadDocs, search } from './docs.ts'
 
+const { version: packageVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] // newest first
 const INSTRUCTIONS = `Tools for clarusjs (.tscl components compiled to server HTML plus small islands). After writing or changing .tscl files, run check and fix what it reports before calling the work done: it type-checks templates and scripts and runs the template lint rules. Use compile to see what a component turns into (and whether it ships JavaScript), explain for where a built route's parts run, and docs_search to look up syntax and APIs.`
 
@@ -175,7 +176,7 @@ export function createMcp(options: McpOptions): { handle(message: unknown): Prom
       return ok({
         protocolVersion: asked && VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'clarusjs', version: '0.1.0' },
+        serverInfo: { name: 'clarusjs', version: packageVersion },
         instructions: INSTRUCTIONS,
       })
     }

@@ -1,6 +1,6 @@
 // #51: an MCP server agents use to check their clarusjs work: check, explain, compile and docs search.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { expect, test } from 'vitest'
@@ -132,7 +132,8 @@ test('over stdio: newline-delimited JSON-RPC, as MCP clients start it (npx @clar
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n')
   for (let i = 0; i < 100 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50))
   child.kill()
-  expect(lines).toMatchObject([{ id: 1, result: { serverInfo: { name: 'clarusjs' } } }, { id: 2, result: { tools: expect.any(Array) } }])
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
+  expect(lines).toMatchObject([{ id: 1, result: { serverInfo: { name: 'clarusjs', version } } }, { id: 2, result: { tools: expect.any(Array) } }])
 }, 20_000)
 
 test('root stays inside the server\'s folder: no running a clarusjs planted elsewhere (.., absolute, or a symlink out)', async () => {
@@ -190,7 +191,6 @@ test('root is the server\'s folder or one of its workspace packages that uses cl
 }, 60_000)
 
 test("the package's one runtime dependency is commander, the same version clarusjs uses (no second copy)", async () => {
-  const { readFileSync } = await import('node:fs')
   const own = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'))
   const clarus = JSON.parse(readFileSync(resolve(workspace, 'packages/clarusjs/package.json'), 'utf8'))
   expect(own.dependencies).toEqual({ commander: clarus.dependencies.commander })
