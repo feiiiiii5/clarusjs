@@ -22,6 +22,16 @@ test('the project: package.json with clarusjs and Vite, the config, the page and
   expect(files['src/styles.css']).toBe(BASE_CSS)
 })
 
+test('code that imports the editor gets it (and the ProseMirror modules it imports) as dependencies', () => {
+  const plain = JSON.parse(projectFiles(app, '')['package.json']!)
+  expect(Object.keys(plain.dependencies)).toEqual(['clarusjs'])
+  const withEditor = "<script>\n  import { editor } from '@clarusjs/editor'\n  import { toggleMark } from 'prosemirror-commands'\n</script>\n<div></div>\n"
+  const deps = JSON.parse(projectFiles(withEditor, '')['package.json']!).dependencies
+  expect(deps['@clarusjs/editor']).toMatch(/^\^\d+\.\d+\.\d+/)
+  expect(deps['prosemirror-commands']).toMatch(/^\^\d/)
+  expect(deps['prosemirror-inputrules']).toBeUndefined()
+})
+
 test('the zip holds the files, byte for byte', () => {
   const files = { 'a.txt': 'hello\n', 'src/pages/index.tscl': app, 'ü.md': 'ünïcode ✓\n' }
   const dir = mkdtempSync(resolve(tmpdir(), 'clarusjs-zip-'))

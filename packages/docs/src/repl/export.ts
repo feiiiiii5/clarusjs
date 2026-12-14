@@ -1,6 +1,7 @@
 // The playground's code as a ready-to-run Vite project (#1390): the files, and a .zip of them to download.
 import clarus from '../../../clarusjs/package.json' with { type: 'json' }
 import docs from '../../package.json' with { type: 'json' }
+import editor from '../../../editor/package.json' with { type: 'json' }
 
 /** The project: the component as its only page (with styles.css), clarusjs and Vite, and how to run it. */
 export function projectFiles(app: string, styles: string): Record<string, string> {
@@ -9,7 +10,7 @@ export function projectFiles(app: string, styles: string): Record<string, string
     private: true,
     type: 'module',
     scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
-    dependencies: { clarusjs: '^' + clarus.version },
+    dependencies: { clarusjs: '^' + clarus.version, ...editorDeps(app) },
     devDependencies: { vite: docs.devDependencies.vite },
   }
   return {
@@ -21,6 +22,16 @@ export function projectFiles(app: string, styles: string): Record<string, string
       '# clarusjs playground\n\nFrom the [clarusjs playground](https://clarusjs.com/repl). Needs Node 22.12 or later.\n\n```sh\nnpm install\nnpm run dev\n```\n\n`src/pages/index.tscl` is the page at `/`; add pages next to it. See [Getting started](https://clarusjs.com/guide/getting-started).\n',
     '.gitignore': 'node_modules\ndist\n',
   }
+}
+
+/** The editor and the ProseMirror modules the code imports, at the versions the editor uses. */
+function editorDeps(app: string): Record<string, string> {
+  const deps: Record<string, string> = {}
+  const pm = editor.dependencies as Record<string, string>
+  for (const [, name] of app.matchAll(/from\s+['"](@clarusjs\/editor|prosemirror-[a-z]+)(?:\/[^'"]*)?['"]/g)) {
+    deps[name!] = name === '@clarusjs/editor' ? '^' + editor.version : pm[name!] ?? 'latest'
+  }
+  return deps
 }
 
 // CRC-32 (IEEE), as zip needs for each file.

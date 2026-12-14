@@ -645,8 +645,8 @@ test.describe('/repl', () => {
     await expect(embed.getByLabel('Example')).toHaveCount(0)
     await expect(embed.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
     await expect(embed.locator('#repl-code')).toHaveValue(sample)
-    // Its code runs when the reader runs it, as any link's.
-    await embed.getByRole('button', { name: /^Run/ }).first().click()
+    // On one of this site's own pages its code runs at once: no Run to press.
+    await expect(embed.getByRole('button', { name: 'Run the shared code' })).toHaveCount(0)
     await expect(embed.frameLocator('#repl-preview iframe:not([hidden])').getByRole('button')).toHaveText('Clicked 0')
     // "Open in playground" takes the code as it is now, in a new tab.
     const openLink = embed.getByRole('link', { name: /Open in playground/ })
@@ -659,6 +659,52 @@ test.describe('/repl', () => {
     // A reader's edits in an embed don't become their playground draft.
     await page.waitForTimeout(600)
     expect(await page.evaluate(() => localStorage.getItem('clarusjs-repl-draft'))).toBeNull()
+  })
+
+  test('the rich text editor guide: a working editor with an extension of its own, in the playground on the page', async ({ page }) => {
+    await page.goto('/guide/editor-composer')
+    const embed = page.frameLocator('iframe.playground-embed')
+    await page.locator('iframe.playground-embed').scrollIntoViewIfNeeded()
+    await expect(page.locator('iframe.playground-embed')).toHaveAttribute('title', 'Playground: A highlight extension')
+    // It runs at once (one of the site's own pages): the editor's modules load into the preview with it.
+    const preview = embed.frameLocator('#repl-preview iframe:not([hidden])')
+    const text = preview.locator('[contenteditable=true]')
+    await expect(text).toContainText('Select some text')
+    await expect(preview.locator('mark')).toHaveText('Highlight')
+    // The extension's input rule, then its toolbar command.
+    await text.click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' Then ==this== and a == b.')
+    // (&nbsp;: a space typed after a mark is stored as one, #1415)
+    await expect(preview.locator('pre')).toContainText(/<mark>this<\/mark>(?: |&nbsp;)and a == b\./)
+    await page.keyboard.press('ControlOrMeta+a')
+    // A selection with some highlight in it: the first press takes it off (as ProseMirror's toggleMark does), the next
+    // puts it on all of it.
+    const highlightButton = preview.getByRole('button', { name: 'Highlight' })
+    await highlightButton.click()
+    await expect(preview.locator('pre')).not.toContainText('<mark>')
+    await highlightButton.click()
+    await expect(highlightButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(preview.locator('pre')).toHaveText(/^<p><mark>Select some text/)
+    // Open in playground carries the code there.
+    await expect(embed.getByRole('link', { name: /Open in playground/ })).toHaveAttribute('href', /^\/repl#/)
+  })
+
+  test('an embed on another site\'s page waits for Run, as a link\'s code does', async ({ page, baseURL }) => {
+    const { deflateRawSync } = await import('node:zlib')
+    const hash = deflateRawSync('<p id="ran">ran</p>\n').toString('base64url')
+    // The page from 127.0.0.1, the embed from localhost: another origin, as a blog's would be.
+    await page.goto(baseURL!.replace('localhost', '127.0.0.1') + '/')
+    await page.evaluate((src) => {
+      const frame = Object.assign(document.createElement('iframe'), { src, title: 'Playground' })
+      frame.style.cssText = 'width: 1100px; height: 600px'
+      document.body.prepend(frame)
+    }, `${baseURL}/repl/embed#${hash}`)
+    const embed = page.frameLocator('iframe[title="Playground"]')
+    await expect(embed.locator('.repl[data-ready]')).toBeAttached()
+    await expect(embed.getByRole('button', { name: 'Run the shared code' })).toBeVisible()
+    await embed.getByRole('button', { name: 'Run the shared code' }).click()
+    await expect(embed.frameLocator('#repl-preview iframe:not([hidden])').locator('#ran')).toHaveText('ran')
   })
 
   test('#1390: the embed page is kept out of search engines', async ({ page }) => {

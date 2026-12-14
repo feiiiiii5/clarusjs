@@ -55,7 +55,7 @@
     document.getElementById('repl-ftab-' + next)?.focus()
   }
   // On phones (#1389): the code and the output (preview and debug) are two tabs.
-  let pane = state('code')
+  let pane = state(embed ? 'output' : 'code') // an embed shows what the code does first
   function arrowsPane(event) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
@@ -400,12 +400,17 @@
       frame.setAttribute('sandbox', 'allow-scripts allow-forms')
       frame.title = 'Component preview'
       frame.hidden = true
+      // Code that imports the editor gets its modules too, loaded (a chunk of their own) the first time one does.
+      const needsEditor = /__cl_repl\['(@clarusjs\/editor|prosemirror-[a-z]+)'\]/.test(reply.preparedServer + (reply.preparedClient ?? ''))
+      const editorCode = needsEditor ? import('virtual:repl-editor').then((m) => m.default) : Promise.resolve(undefined)
       frame.addEventListener(
         'load',
         () =>
-          frame.contentWindow?.postMessage(
-            { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css, styles },
-            '*',
+          editorCode.then((editor) =>
+            frame.contentWindow?.postMessage(
+              { id: reply.id, server: reply.preparedServer, client: reply.preparedClient, css: reply.css, styles, editor },
+              '*',
+            ),
           ),
         { once: true },
       )
@@ -450,6 +455,14 @@
       link(source)
     }
     currentSource = () => editor.get()
+    // Framed by a page of this origin: reading its location throws for any other.
+    const onOwnPage = () => {
+      try {
+        return embed && parent !== window && parent.location.origin === location.origin
+      } catch {
+        return false
+      }
+    }
     runHeld = () => setSource(editor.get())
     runNow = () => {
       if (held) return runHeld()
@@ -476,9 +489,13 @@
         const files = unpack(shared)
         loaded = files.app
         setStyles(files.styles)
-        editor.set(files.app)
-        link(files.app)
-        held = true
+        // Code from a link waits for Run; an embed on one of this site's own pages (a guide's :embed) runs at once.
+        if (onOwnPage()) setSource(files.app)
+        else {
+          editor.set(files.app)
+          link(files.app)
+          held = true
+        }
       } else if (!typed && savedDraft()) {
         // The code from the last visit; an example asks before replacing it (it isn't one that was loaded).
         const files = unpack(savedDraft() ?? '')

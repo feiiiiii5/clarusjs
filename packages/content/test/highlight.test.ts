@@ -221,3 +221,19 @@ test(':playground links the block to the playground, its code in the link', asyn
   expect(md('```tscl :playground\n' + code + '```\n')).not.toContain('open-playground')
   expect(out.replace(/<[^>]+>/g, '')).not.toContain(':playground')
 })
+
+// A sample marked :embed is the playground itself, in an iframe at `href/embed`: the code to read, edit and run there.
+test(':embed puts the playground in the page with the sample, in place of the block', async () => {
+  const { inflateRawSync } = await import('node:zlib')
+  const code = '<script>\n  let n = state(0)\n</script>\n<button (click)="n++">{{ n }}</button>\n'
+  const out = md('```tscl :embed\n' + code + '```\n', { playground: { href: '/repl' } })
+  const frame = /<iframe class="playground-embed" src="([^"]+)" title="([^"]+)" loading="lazy"><\/iframe>/.exec(out)
+  expect(frame?.[1]).toMatch(/^\/repl\/embed#[A-Za-z0-9_-]+$/)
+  expect(frame?.[2]).toBe('Playground')
+  expect(inflateRawSync(Buffer.from(frame![1]!.split('#')[1]!, 'base64url')).toString()).toBe(code)
+  expect(out).not.toContain('code-block')
+  expect(() => compile(out, { file: 'x.tscl', target: 'server' })).not.toThrow()
+  // A titled block names its frame; with no playground option it stays a code block.
+  expect(md('```tscl :embed [Notes]\n' + code + '```\n', { playground: { href: '/repl' } })).toContain('title="Playground: Notes"')
+  expect(md('```tscl :embed\n' + code + '```\n')).toContain('code-block')
+})
