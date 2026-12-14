@@ -7,6 +7,10 @@
 
 <script>
   import { browser, onDispose } from 'clarusjs/runtime'
+  // embed (#1390): the playground alone, in another page's iframe (/repl/embed): no examples, no Share (the address
+  // isn't the reader's), an "Open in playground" link instead, and a reader's edits never become their draft.
+  const { embed = false } = defProps()
+  let openHref = state('')
   import runtime from 'virtual:repl-runtime'
   import CompileWorker from '~/repl/compile.worker.ts?worker'
   import { typesClient } from '~/repl/types-client.ts'
@@ -133,7 +137,10 @@
   const link = (source) => {
     const files = pack(source, currentStyles())
     return encode(files).then((hash) => {
-      if (files === pack(currentSource(), currentStyles())) linked = { source: files, hash }
+      if (files === pack(currentSource(), currentStyles())) {
+        linked = { source: files, hash }
+        if (embed) openHref = location.pathname.replace(/\/embed\/?$/, '') + '#' + hash
+      }
       return hash
     })
   }
@@ -253,11 +260,13 @@
     }
     const DRAFT = 'clarusjs-repl-draft'
     const saveDraft = (source) => {
+      if (embed) return
       try {
         localStorage.setItem(DRAFT, source)
       } catch {}
     }
     const savedDraft = () => {
+      if (embed) return null
       try {
         return localStorage.getItem(DRAFT)
       } catch {
@@ -474,15 +483,17 @@
 <div class="repl">
   <div class="repl-bar">
     <h1 class="repl-title">Playground</h1>
-    <label class="repl-examples">
-      <span class="repl-examples-text">Example</span>
-      <select (change)="pick($event.target)">
-        <option value="">Examples…</option>
-        @for (s of starters; track s.name) {
-          <option [value]="s.name">{{ s.name }}</option>
-        }
-      </select>
-    </label>
+    @if (!embed) {
+      <label class="repl-examples">
+        <span class="repl-examples-text">Example</span>
+        <select (change)="pick($event.target)">
+          <option value="">Examples…</option>
+          @for (s of starters; track s.name) {
+            <option [value]="s.name">{{ s.name }}</option>
+          }
+        </select>
+      </label>
+    }
     {{-- One tab stop, the arrows inside it (ui-primitives' toolbar); the icon buttons are named by their tooltips. --}}
     <ui-toolbar label="Playground actions" class="repl-actions">
       <ui-tooltip-trigger
@@ -519,7 +530,11 @@
         <ui-tooltip id="repl-run-tip" side="bottom">Run · Ctrl+Enter</ui-tooltip>
       }
       <ui-toolbar-separator />
-      <button type="button" class="repl-button repl-share" (click)="share()">Share</button>
+      @if (embed) {
+        <a class="repl-button repl-share" [href]="openHref" target="_blank" rel="noopener">Open in playground ↗</a>
+      } @else {
+        <button type="button" class="repl-button repl-share" (click)="share()">Share</button>
+      }
     </ui-toolbar>
     <div id="repl-settings" class="repl-settings" popover>
       <h2>Settings</h2>

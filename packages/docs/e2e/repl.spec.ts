@@ -627,6 +627,45 @@ test.describe('/repl', () => {
     await expect(preview(page).locator('body')).not.toBeEmpty()
   })
 
+  test('#1390: /repl/embed is the playground alone, for a lesson or a blog\'s iframe', async ({ page }) => {
+    const { deflateRawSync } = await import('node:zlib')
+    const sample = '<script>\n  let n = state(0)\n</script>\n<button (click)="n++">Clicked {{ n }}</button>\n'
+    const hash = deflateRawSync(sample).toString('base64url')
+    // In a page's iframe, as a blog would have it.
+    await page.goto('/')
+    await page.evaluate((src) => {
+      const frame = Object.assign(document.createElement('iframe'), { src, title: 'Playground' })
+      frame.style.cssText = 'width: 1100px; height: 600px'
+      document.body.prepend(frame)
+    }, '/repl/embed#' + hash)
+    const embed = page.frameLocator('iframe[title="Playground"]')
+    await expect(embed.locator('.repl[data-ready]')).toBeAttached()
+    // No site around it: no header, no examples, no Share (the page's address isn't the reader's).
+    await expect(embed.locator('.site-header')).toBeHidden()
+    await expect(embed.getByLabel('Example')).toHaveCount(0)
+    await expect(embed.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
+    await expect(embed.locator('#repl-code')).toHaveValue(sample)
+    // Its code runs when the reader runs it, as any link's.
+    await embed.getByRole('button', { name: /^Run/ }).first().click()
+    await expect(embed.frameLocator('#repl-preview iframe:not([hidden])').getByRole('button')).toHaveText('Clicked 0')
+    // "Open in playground" takes the code as it is now, in a new tab.
+    const openLink = embed.getByRole('link', { name: /Open in playground/ })
+    await expect(openLink).toHaveAttribute('target', '_blank')
+    await expect(openLink).toHaveAttribute('href', '/repl#' + hash)
+    await embed.locator('#repl-file-app .cm-content').focus()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.insertText('<p>more</p>\n')
+    await expect(openLink).not.toHaveAttribute('href', '/repl#' + hash)
+    // A reader's edits in an embed don't become their playground draft.
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => localStorage.getItem('clarusjs-repl-draft'))).toBeNull()
+  })
+
+  test('#1390: the embed page is kept out of search engines', async ({ page }) => {
+    await page.goto('/repl/embed')
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+  })
+
   test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
     await open(page)
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path

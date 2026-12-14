@@ -409,8 +409,9 @@ test('the route manifest matches what the browser loads', async ({ page }) => {
   // Every sidebar page, plus the pages dynamic routes generate (release notes per version, the client tour), 404 and 500.
   const routes = Object.keys(manifest.routes)
   // /api/demo-stats and /api/demo-records are the Fetching guide's endpoints (server routes), not sidebar pages.
-  // /members is the Auth guide's guarded page (#457); /demos/ pages are linked from the guides, not the sidebar.
-  const generated = (r: string) => r.startsWith('/releases/') || r.startsWith('/tour/') || r === '/404' || r === '/500' || r.startsWith('/api/') || r === '/members' || r.startsWith('/demos/')
+  // /members is the Auth guide's guarded page (#457); /demos/ pages are linked from the guides, not the sidebar;
+  // /repl/embed is the playground for other pages' iframes (#1390).
+  const generated = (r: string) => r.startsWith('/releases/') || r.startsWith('/tour/') || r === '/404' || r === '/500' || r.startsWith('/api/') || r === '/members' || r.startsWith('/demos/') || r === '/repl/embed'
   expect(routes.filter((r) => !generated(r)).sort()).toEqual(pages.map((p) => p.path).sort())
   for (const path of ['/', '/guide/state']) {
     const route = manifest.routes[path]

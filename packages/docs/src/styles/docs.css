@@ -346,3 +346,8 @@
 
 /* Home: its page is wider (the layout's <main>); the bento grid's own styles are in index.tscl, scoped to it. */
 .content.home { max-width: 1120px; }
+
+/* The embedded playground (#1390, /repl/embed): no site around it, the playground fills the frame. */
+body:has(.repl-embed) :is(.site-header, .skip-link) { display: none; }
+.repl-embed { display: contents; }
+a.repl-share { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
