@@ -19,6 +19,7 @@
   import { DEVICES, FONTS, LAYOUTS, SIZE, THEMES, cssVars, defaults, load, save } from '~/repl/editor-themes.ts'
   import { decode, encode, pack, unpack } from '~/repl/share.ts'
   import { BASE_CSS } from '~/repl/base-css.ts'
+  import { projectFiles, zip } from '~/repl/export.ts'
   import { starters } from '~/repl/starters.ts'
 
   // Two views (#1389): the preview, and Debug with what the compiler made. The Console is a toggle beside them: a
@@ -117,6 +118,12 @@
   let runNow = () => {} // Run, and Ctrl/Cmd+Enter (#1389)
   let currentSource = () => ''
   let currentStyles = () => BASE_CSS
+  // Download (#1390): the code as a Vite project, a .zip that installs and runs as it stands.
+  function download() {
+    const url = URL.createObjectURL(new Blob([zip(projectFiles(currentSource(), currentStyles()))], { type: 'application/zip' }))
+    Object.assign(document.createElement('a'), { href: url, download: 'clarusjs-playground.zip' }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   let loaded = '' // the source last loaded (an example, a shared link): replacing anything else asks first
 
   function pick(select) {
@@ -585,6 +592,12 @@
         Ctrl+Enter runs · Ctrl+S shares · Shift+Alt+F formats · Ctrl+Space completes · Tab indents · Esc, then Tab,
         leaves the editor
       </p>
+      @if (!embed) {
+        <h3>Project</h3>
+        <button type="button" class="repl-download" (click)="download()">
+          <icon name="lucide:download" /> Download as a Vite project
+        </button>
+      }
     </div>
     <p class="repl-status" role="status">
       {{ status }}

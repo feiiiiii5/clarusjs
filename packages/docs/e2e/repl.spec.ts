@@ -666,6 +666,20 @@ test.describe('/repl', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   })
 
+  test('#1390: Download gives the code as a Vite project, both files in it', async ({ page }) => {
+    await open(page)
+    await type(page, '<script>\n  let n = state(1)\n</script>\n<p>{{ n }}</p>\n')
+    await page.getByRole('button', { name: 'Editor settings' }).click() // under the cog: the toolbar stays minimal
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download as a Vite project' }).click()])
+    expect(file.suggestedFilename()).toBe('clarusjs-playground.zip')
+    const { spawnSync } = await import('node:child_process')
+    const read = spawnSync('python3', ['-c', 'import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps({n: z.read(n).decode() for n in z.namelist()}))', await file.path()], { encoding: 'utf8' })
+    const files = JSON.parse(read.stdout)
+    expect(files['src/pages/index.tscl']).toBe("@import '../styles.css'\n<script>\n  let n = state(1)\n</script>\n<p>{{ n }}</p>\n")
+    expect(files['src/styles.css']).toContain(':where(button)')
+    expect(JSON.parse(files['package.json']).scripts.dev).toBe('vite')
+  })
+
   test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
     await open(page)
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path

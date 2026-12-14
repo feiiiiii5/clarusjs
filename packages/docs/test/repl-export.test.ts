@@ -1,0 +1,48 @@
+// #1390: the playground's code as a ready-to-run Vite project (a .zip): it installs and builds as it stands.
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { createBuilder } from 'vite'
+import { expect, test } from 'vitest'
+import { projectFiles, zip } from '../src/repl/export.ts'
+import { BASE_CSS } from '../src/repl/base-css.ts'
+
+const app = '<script>\n  let n = state(0)\n</script>\n<button type="button" (click)="n++">Clicked {{ n }}</button>\n'
+
+test('the project: package.json with clarusjs and Vite, the config, the page and its stylesheet', () => {
+  const files = projectFiles(app, BASE_CSS)
+  expect(Object.keys(files).sort()).toEqual(['.gitignore', 'README.md', 'package.json', 'src/pages/index.tscl', 'src/styles.css', 'vite.config.ts'])
+  const pkg = JSON.parse(files['package.json']!)
+  const clarus = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../clarusjs/package.json'), 'utf8'))
+  expect(pkg).toMatchObject({ type: 'module', scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview' } })
+  expect(pkg.dependencies.clarusjs).toBe('^' + clarus.version)
+  expect(pkg.devDependencies.vite).toMatch(/^\^\d+\.\d+\.\d+$/)
+  expect(files['src/pages/index.tscl']).toBe("@import '../styles.css'\n" + app)
+  expect(files['src/styles.css']).toBe(BASE_CSS)
+})
+
+test('the zip holds the files, byte for byte', () => {
+  const files = { 'a.txt': 'hello\n', 'src/pages/index.tscl': app, 'ü.md': 'ünïcode ✓\n' }
+  const dir = mkdtempSync(resolve(tmpdir(), 'clarusjs-zip-'))
+  writeFileSync(resolve(dir, 'p.zip'), zip(files))
+  const read = spawnSync('python3', ['-c', 'import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps({n: z.read(n).decode() for n in z.namelist()}))', resolve(dir, 'p.zip')], { encoding: 'utf8' })
+  expect(read.stderr).toBe('')
+  expect(JSON.parse(read.stdout)).toEqual(files)
+})
+
+test('the project builds with Vite as it stands', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'clarusjs-export-'))
+  for (const [path, text] of Object.entries(projectFiles(app, BASE_CSS))) {
+    mkdirSync(resolve(root, path, '..'), { recursive: true })
+    writeFileSync(resolve(root, path), text)
+  }
+  mkdirSync(resolve(root, 'node_modules'))
+  symlinkSync(resolve(import.meta.dirname, '../../clarusjs'), resolve(root, 'node_modules/clarusjs'), 'junction')
+  symlinkSync(resolve(import.meta.dirname, '../node_modules/vite'), resolve(root, 'node_modules/vite'), 'junction')
+  await (await createBuilder({ root, configFile: resolve(root, 'vite.config.ts'), logLevel: 'silent' })).buildApp()
+  const html = readFileSync(resolve(root, 'dist/client/index.html'), 'utf8')
+  expect(html.replace(/<!--[^>]*-->/g, '')).toContain('>Clicked 0</button>')
+  expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/[^"]*\.css">/)
+  expect(html).toMatch(/<script type="module"/) // the island
+}, 120_000)
