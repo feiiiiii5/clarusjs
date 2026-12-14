@@ -57,4 +57,6 @@ test('versions: this one first, then every archived version still served; each o
   expect(list.every((v) => v.key === '' || /^\d+\.\d+$/.test(v.key))).toBe(true)
   expect(versionHref('/', '0.26', 'abc')).toBe('/v0.26/repl/#abc')
   expect(versionHref('/clarusjs/', '0.21', 'abc')).toBe('/clarusjs/v0.21/repl/#abc')
+  // An address with a doubled slash (clarusjs.com//evil.example/repl) stays on the site.
+  expect(versionHref('//evil.example/', '0.26', 'abc')).toBe('/evil.example/v0.26/repl/#abc')
 })

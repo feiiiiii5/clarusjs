@@ -12,5 +12,6 @@ export function versions(): { key: string; label: string }[] {
 
 /** That version's playground, under the site's `base`, with `hash` (the component). */
 export function versionHref(base: string, version: string, hash: string): string {
-  return `${base}v${version}/repl/#${hash}`
+  // One leading slash, whatever the address had: '//host/' would leave the site (a protocol-relative URL).
+  return `${base.replace(/^\/+/, '/')}v${version}/repl/#${hash}`
 }
