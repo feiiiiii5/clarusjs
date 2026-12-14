@@ -20,6 +20,7 @@
   import { decode, encode, pack, unpack } from '~/repl/share.ts'
   import { BASE_CSS } from '~/repl/base-css.ts'
   import { projectFiles, zip } from '~/repl/export.ts'
+  import { versionHref, versions } from '~/repl/versions.ts'
   import { starters } from '~/repl/starters.ts'
 
   // Two views (#1389): the preview, and Debug with what the compiler made. The Console is a toggle beside them: a
@@ -119,6 +120,12 @@
   let currentSource = () => ''
   let currentStyles = () => BASE_CSS
   // Download (#1390): the code as a Vite project, a .zip that installs and runs as it stands.
+  // Another clarusjs version (#1391): its own playground (archived docs), with this component.
+  function switchVersion(select) {
+    const version = select.value
+    if (!version) return
+    encode(currentSource()).then((hash) => location.assign(versionHref(location.pathname.replace(/repl\/?$/, ''), version, hash)))
+  }
   function download() {
     const url = URL.createObjectURL(new Blob([zip(projectFiles(currentSource(), currentStyles()))], { type: 'application/zip' }))
     Object.assign(document.createElement('a'), { href: url, download: 'clarusjs-playground.zip' }).click()
@@ -340,6 +347,7 @@
       if (!cog || !panel?.matches(':popover-open')) return
       const at = cog.getBoundingClientRect()
       panel.style.top = at.bottom + 6 + 'px'
+      panel.style.maxHeight = innerHeight - at.bottom - 14 + 'px' // a short window: it scrolls, its last controls still reachable
       panel.style.left = Math.max(8, Math.min(at.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8)) + 'px'
     }
     panel?.addEventListener('toggle', place)
@@ -594,6 +602,15 @@
       </p>
       @if (!embed) {
         <h3>Project</h3>
+        <div class="repl-field">
+          <label for="repl-version">clarusjs version</label>
+          <select id="repl-version" aria-describedby="repl-version-note" (change)="switchVersion($event.target)">
+            @for (v of versions(); track v.key) {
+              <option [value]="v.key">{{ v.label }}</option>
+            }
+          </select>
+        </div>
+        <p id="repl-version-note" class="repl-keys">Opens that version's playground with this component (styles.css stays here).</p>
         <button type="button" class="repl-download" (click)="download()">
           <icon name="lucide:download" /> Download as a Vite project
         </button>

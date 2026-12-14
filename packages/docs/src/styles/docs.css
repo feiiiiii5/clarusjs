@@ -241,7 +241,7 @@
 .repl-files [aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
 .repl-files [role='tab']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The editor's settings (#1386): a popover under the toolbar's cog. */
-.repl-settings { position: fixed; inset: auto; /* top and left: under the cog, set as it opens */ width: min(300px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--ui-radius-md, 8px); background: var(--bg); color: var(--fg); box-shadow: var(--ui-shadow, 0 8px 24px rgb(0 0 0 / 0.15)); }
+.repl-settings { position: fixed; inset: auto; /* top and left: under the cog, set as it opens */ width: min(300px, calc(100vw - 24px)); margin: 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--ui-radius-md, 8px); background: var(--bg); color: var(--fg); box-shadow: var(--ui-shadow, 0 8px 24px rgb(0 0 0 / 0.15)); overflow-y: auto; overscroll-behavior: contain; }
 .repl-settings:popover-open { display: grid; gap: 14px; }
 .repl-settings h2 { margin: 0; font-size: var(--text-md, 1rem); }
 .repl-field { display: grid; gap: 4px; }

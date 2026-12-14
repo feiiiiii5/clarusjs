@@ -680,6 +680,31 @@ test.describe('/repl', () => {
     expect(JSON.parse(files['package.json']).scripts.dev).toBe('vite')
   })
 
+  test('the settings popover fits a short window: it scrolls, so its last control is reachable', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 })
+    await open(page)
+    await page.getByRole('button', { name: 'Editor settings' }).click()
+    const box = (await page.locator('#repl-settings').boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(600)
+    const last = page.getByRole('button', { name: 'Download as a Vite project' })
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+  })
+
+  test('#1391: another clarusjs version opens its own playground with the component', async ({ page }) => {
+    await page.route('**/v0.26/repl/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>v0.26</title>' }))
+    await open(page)
+    const source = '<script>\n  let n = state(2)\n</script>\n<p>{{ n }}</p>\n'
+    await type(page, source)
+    await page.getByRole('button', { name: 'Editor settings' }).click()
+    const version = page.getByLabel('clarusjs version')
+    await expect(version.locator('option').first()).toHaveText(/\(this one\)$/)
+    await version.selectOption('0.26')
+    await expect(page).toHaveURL(/\/v0\.26\/repl\/#[A-Za-z0-9_-]+$/)
+    const { inflateRawSync } = await import('node:zlib')
+    expect(inflateRawSync(Buffer.from(new URL(page.url()).hash.slice(1), 'base64url')).toString()).toBe(source)
+  })
+
   test('a status message can be closed, and goes by itself after a few seconds', async ({ page }) => {
     await open(page)
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined })) // the clipboard path

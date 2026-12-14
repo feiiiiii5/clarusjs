@@ -46,3 +46,15 @@ test('the project builds with Vite as it stands', async () => {
   expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/[^"]*\.css">/)
   expect(html).toMatch(/<script type="module"/) // the island
 }, 120_000)
+
+// #1391: other clarusjs versions: each archived docs version has its own playground, compiling with that version.
+test('versions: this one first, then every archived version still served; each opens its own playground with the code', async () => {
+  const { versions, versionHref } = await import('../src/repl/versions.ts')
+  const clarus = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../clarusjs/package.json'), 'utf8'))
+  const list = versions()
+  expect(list[0]).toEqual({ key: '', label: `v${clarus.version.split('.').slice(0, 2).join('.')} (this one)` })
+  expect(list.slice(1).map((v) => v.key)).toContain('0.26')
+  expect(list.every((v) => v.key === '' || /^\d+\.\d+$/.test(v.key))).toBe(true)
+  expect(versionHref('/', '0.26', 'abc')).toBe('/v0.26/repl/#abc')
+  expect(versionHref('/clarusjs/', '0.21', 'abc')).toBe('/clarusjs/v0.21/repl/#abc')
+})
