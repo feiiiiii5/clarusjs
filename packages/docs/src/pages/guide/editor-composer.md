@@ -130,6 +130,70 @@ const highlight = defineExtension({
 })
 ```
 
+### An extension, live
+
+Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.
+
+```tscl :embed [A highlight extension]
+<script>
+  import { effect } from 'clarusjs/runtime'
+  import { composerExtensions, defineExtension, editor, editorOf, toolbar } from '@clarusjs/editor'
+  import { toggleMark } from 'prosemirror-commands'
+  import { InputRule } from 'prosemirror-inputrules'
+
+  // An extension: a mark, the command that toggles it, a key, and an input rule (==text== as you type).
+  const highlight = defineExtension({
+    name: 'highlight',
+    // inclusive: false, so text typed after a highlight isn't highlighted too.
+    marks: { highlight: { inclusive: false, parseDOM: [{ tag: 'mark' }], render: () => ['mark', 0] } },
+    commands: (schema) => ({ highlight: () => toggleMark(schema.marks.highlight) }),
+    keys: (schema) => ({ 'Mod-Shift-h': toggleMark(schema.marks.highlight) }),
+    inputRules: (schema) => [
+      // After a space or at the start, and not around spaces: `a == b` stays as typed.
+      new InputRule(/(^|\s)==([^=\s][^=]*?)==$/, (state, [, space, text], start, end) =>
+        state.tr.replaceWith(start + space.length, end, schema.text(text, [schema.marks.highlight.create()])),
+      ),
+    ],
+  })
+
+  let field
+  let html = state('')
+  // Mounted with [use]: the editor, with the composer's extensions and this one.
+  const mount = (el) => {
+    field = el
+    const dispose = editor(el, {
+      extensions: [...composerExtensions(), highlight],
+      format: 'html',
+      label: 'Notes',
+      value: '<p>Select some text and press <mark>Highlight</mark> (Ctrl+Shift+H), or type two equals signs on each side of a word.</p>',
+    })
+    const stop = effect(() => (html = String(editorOf(el).value.get())))
+    return () => (stop(), dispose())
+  }
+</script>
+
+<div class="notes">
+  <div class="box" [use]="mount"></div>
+  <!-- After the editor: toolbar() wires to the element the editor runs on. -->
+  <div role="toolbar" aria-label="Formatting" [use]="(el) => toolbar(el, { editor: field })">
+    <button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
+    <button type="button" data-command="highlight">Highlight</button>
+  </div>
+  <pre>{{ html }}</pre>
+</div>
+
+<!-- global: the editor's text is ProseMirror's, not this template's, so scoped rules wouldn't reach it. -->
+<style global>
+  .notes { display: grid; gap: 8px; max-width: 520px; }
+  .notes .box { border: 1px solid #8884; border-radius: 6px; padding: 8px 10px; min-height: 4lh; }
+  .notes .box:has(:focus-visible) { outline: 2px solid #4f7cff; }
+  .notes .box :focus-visible { outline: none; }
+  .notes [aria-pressed='true'] { background: #4f7cff33; }
+  .notes mark { background: #fde68a; color: #1c1917; }
+  .notes pre { white-space: pre-wrap; font-size: 12px; opacity: 0.8; }
+</style>
+```
+
 The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `code`, `link` (URL-checked), `codeBlock`, `mention`, `markdownShortcuts`, `history`, `placeholder(text)`, and `composerExtensions()`, the composer's list.
 
 `buildSchema(extensions)` gives the ProseMirror schema for a list: their nodes in order (the first is the top node, unless one is `doc`) and marks, each `render` used as `toDOM`. It throws, naming them, when an extension `requires` one that's missing, `conflicts` with one that's there, or defines a node or mark another one defines too. The editor and `validate()` build theirs with it; call it yourself for ProseMirror code of your own (`buildSchema(composerExtensions())`).

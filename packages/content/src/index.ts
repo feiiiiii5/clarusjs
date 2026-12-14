@@ -41,6 +41,8 @@ export type MarkdownOptions = {
    * A block marked `:playground` (```tscl :playground) gets an "Open in playground" link: `href#<code>`, the code
    * deflate-raw compressed and base64url encoded, as the clarusjs playground reads its share links. Plain HTML, no
    * script; style it with `.open-playground`.
+   * A block marked `:embed` is the playground itself in its place: an `<iframe class="playground-embed">` at
+   * `href/embed#<code>`, titled "Playground" (or "Playground: " and the block's `[title]`).
    */
   playground?: { href: string; label?: string }
   /**
@@ -363,6 +365,11 @@ function renderer(options: MarkdownOptions): Md {
     }
     const title = /\[([^\]]+)\]/.exec(info)?.[1]
     const code = tokens[i]!.content
+    // :embed: the playground itself, with the sample, in place of the block (to read, edit and run on the page).
+    if (options.playground && !e.group && /(^|\s):embed\b/.test(info)) {
+      const src = `${options.playground.href.replace(/\/$/, '')}/embed#${deflateRawSync(code).toString('base64url')}`
+      return `<iframe class="playground-embed" src="${escapeHtml(src)}" title="${escapeHtml(title ? `Playground: ${title}` : 'Playground')}" loading="lazy"></iframe>\n`
+    }
     // Shell commands aren't numbered; a shell script (a file title, or a #! line) is.
     const command = SHELL.has(lang.toLowerCase()) && !title && !code.startsWith('#!')
     const lineNumbers =

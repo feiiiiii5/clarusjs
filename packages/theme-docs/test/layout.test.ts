@@ -180,10 +180,10 @@ test('#360: the layout is made of public parts, each usable on its own', () => {
   for (const part of ['header', 'sidebar', 'contents', 'page-footer', 'footer']) expect(layout).toContain(`from './parts/${part}.tscl'`)
 })
 
-test('#369: the docs sidebar as designed: search, groups with an icon and a chevron that collapse, a guide line, the current page marked, badges', () => {
+test('#369: the docs sidebar as designed: groups with an icon and a chevron that collapse, a guide line, the current page marked, badges', () => {
   const sidebar = /<div id="sidebar"[\s\S]*?(?=<main)/.exec(html)![0]
-  // Search at the top, opening the same dialog as the header's button (and Ctrl/⌘K).
-  expect(sidebar).toMatch(/<button type="button" [^>]*data-search-open[^>]*>[\s\S]*Search[\s\S]*<kbd[^>]*>⌘K<\/kbd>/)
+  // No search box: search is the header's, on every page and at every width.
+  expect(sidebar).not.toContain('data-search-open')
   // Groups are <details>: the current page's group open, a collapsed one closed, each with its icon.
   expect(sidebar).toMatch(/<details [^>]*data-group="Basics"[^>]*open[^>]*>\s*<summary[^>]*>[\s\S]*?<svg[^>]*data-icon="book"[\s\S]*?Basics[\s\S]*?<\/summary>/)
   expect(sidebar).toMatch(/<details [^>]*data-group="Tools"(?![^>]*open)[^>]*>/)

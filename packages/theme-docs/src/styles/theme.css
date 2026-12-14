@@ -298,8 +298,14 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rul
 .search-page { @apply text-accent; font-size: var(--text-sm); }
 .search-text { @apply text-muted line-clamp-2; font-size: var(--text-sm); }
 
-/* Where the sidebar is shown in place (from 1024px) it has the search box: the header's button would repeat it. */
-@media (min-width: 1024px) { body:has(.sidebar) .site-header .search-button { display: none; } }
+/* The version menu is in the header; the sidebar's copy is for the phone drawer only. */
+@media (min-width: 1024px) { .sidebar .version-menu { display: none; } }
+.version-top button { font-weight: var(--ui-weight-semibold, 600); font-size: var(--text-sm); padding: 4px 10px; border: 1px solid var(--rule); border-radius: var(--ui-radius-full, 999px); }
+.version-top button:hover, .version-top button:has(+ :popover-open) { border-color: var(--accent); }
+.version-top [popover] { left: auto; right: 16px; }
+@supports (position-anchor: --a) { .version-top [popover] { left: auto; right: anchor(right); } }
+/* Phones: the header has no room; the drawer has the menu. */
+@media (max-width: 699px) { .version-top { display: none; } }
 /* The sidebar is a popover (so it can be a drawer on small screens): shown in place from 1024px. */
 /* inset first: it would reset top. */
 .sidebar[popover] { display: block; position: sticky; inset: auto; top: var(--header-height); width: auto; height: auto; max-height: calc(100vh - var(--header-height)); margin: 0; border: 0; border-right: 1px solid var(--rule); background: transparent; color: inherit; overflow-y: auto; }
@@ -341,7 +347,7 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rul
   .sidebar-links { display: flex; flex-wrap: wrap; position: sticky; bottom: -16px; margin: auto -12px -16px; padding: 12px 16px 16px; background: var(--bg); }
   .sidebar-switch { display: grid; }
   /* The drawer (#370): no search box (the header's button is there) or icons; taller rows, the same 14px text. */
-  .sidebar .sidebar-search, .sidebar .group-icon { display: none; }
+  .sidebar .group-icon { display: none; }
   .sidebar summary { padding-block: 10px; }
   .sidebar details a { padding-block: 6px; }
   .more-button, .social { display: none; }
@@ -391,6 +397,8 @@ details.custom-block[open] > summary { margin-bottom: 8px; }
 /* content's playground option: a sample's "Open in playground" link, beside Copy. */
 .code-block .open-playground { grid-area: 1 / 3; margin: 3px 6px 3px 0; padding: 4px 10px; border: 1px solid var(--rule); border-radius: var(--ui-radius-sm, 4px); background: var(--bg); color: var(--muted); font: 600 var(--text-xs) var(--sans); text-decoration: none; }
 .code-block .open-playground:hover { border-color: var(--accent); color: var(--accent); }
+/* A sample marked :embed: the playground itself, in the page. */
+.playground-embed { display: block; width: 100%; height: 640px; margin: 1.25rem 0; border: 1px solid var(--rule); border-radius: var(--ui-radius, 6px); background: var(--bg); }
 .shiki span { color: var(--shiki-light); }
 .shiki { background: var(--shiki-bg); border: 1px solid var(--rule); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .shiki span { color: var(--shiki-dark); } }
