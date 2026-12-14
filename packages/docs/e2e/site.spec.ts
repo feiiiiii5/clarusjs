@@ -336,7 +336,7 @@ test('#1207: the chrome\'s buttons and inputs use the page\'s font, and the them
   await page.goto('/guide/islands')
   const fonts = await page.evaluate(() => {
     const font = (el: Element | null) => el && getComputedStyle(el).fontFamily
-    return { body: font(document.body), toggle: font(document.querySelector('.theme-toggle')), search: font(document.querySelector('.sidebar-search')) }
+    return { body: font(document.body), toggle: font(document.querySelector('.theme-toggle')), search: font(document.querySelector('.site-header .search-button')) }
   })
   expect(fonts.toggle).toBe(fonts.body)
   expect(fonts.search).toBe(fonts.body)
@@ -814,9 +814,9 @@ test('search: Ctrl+K opens a modal, results load from small index files, arrows 
   await expect(dialog.getByRole('status')).toHaveText('No results for "zzqqxx"')
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
-  // The sidebar's search box opens the same dialog (#369: the header button hides where the sidebar shows); while it's
-  // open, the page behind is inert (focus stays inside).
-  await page.locator('#sidebar [data-search-open]').click()
+  // The header's button opens the same dialog (at every width); while it's open, the page behind is inert
+  // (focus stays inside).
+  await page.locator('.site-header .search-button').click()
   await expect(dialog).toBeVisible()
   for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
   expect(await page.evaluate(() => !!document.activeElement?.closest('dialog'))).toBe(true)
@@ -2404,7 +2404,7 @@ test("#361: the site's own footer, in place of the theme's, on every kind of pag
   }
 })
 
-test('#369: the sidebar as designed: groups collapse, the current one is open, search opens from the sidebar', async ({ page }) => {
+test('#369: the sidebar as designed: groups collapse, the current one is open; search is the header\'s', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/guide/islands')
   const group = (title: string) => page.locator(`#sidebar details[data-group="${title}"]`)
@@ -2415,9 +2415,9 @@ test('#369: the sidebar as designed: groups collapse, the current one is open, s
   await expect(group('Site quality').locator('a').first()).toBeVisible()
   await expect(page.locator('#sidebar a[aria-current="page"]')).toHaveText('Islands')
   await expect(page.locator('#sidebar a[href="/guide/tailwind"] .badge')).toHaveText('New')
-  // Search: the sidebar's box, not the header's button, which hides where the sidebar shows.
-  await expect(page.locator('.site-header .search-button')).toBeHidden()
-  await page.locator('#sidebar [data-search-open]').click()
+  // Search: the header's button, beside the sidebar too.
+  await expect(page.locator('#sidebar [data-search-open]')).toHaveCount(0)
+  await page.locator('.site-header .search-button').click()
   await expect(page.locator('dialog.search-dialog')).toBeVisible()
   await expect(page.locator('dialog.search-dialog input')).toBeFocused()
 })
@@ -3678,10 +3678,13 @@ test('#373: the version menu (a slot of the theme): the current version, release
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false })
   const page = await context.newPage()
   await page.goto('/guide/lists')
-  const menu = page.locator('.sidebar .version-menu')
-  await expect(menu.locator('summary')).toHaveText(`v${version}`)
+  // In the header, with search: where readers look for them, not at the foot of the sidebar.
+  const header = page.locator('.site-header')
+  const button = header.getByRole('button', { name: `Version: v${version}` })
+  await expect(button).toBeVisible()
+  const menu = header.locator('#version-menu')
   await expect(menu.getByRole('link', { name: 'Release notes' })).toBeHidden()
-  await menu.locator('summary').click()
+  await button.click()
   await expect(menu.getByRole('link', { name: `v${version} (latest)` })).toHaveAttribute('aria-current', 'true')
   // #129: each archived version, at the same page
   // The served ones only: a retired version leaves the menu. The menu holds the newest five (menu: 5 in
@@ -3696,11 +3699,27 @@ test('#373: the version menu (a slot of the theme): the current version, release
   await context.close()
 })
 
+test('search and the version menu are in the header at every width; the wide sidebar repeats neither', async ({ page }) => {
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/guide/lists')
+    const header = page.locator('.site-header')
+    await expect(header.getByRole('button', { name: /Search/ }), `${width}`).toBeVisible()
+    await expect(header.getByRole('button', { name: /^Version: / }), `${width}`).toBeVisible()
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.sidebar .sidebar-search')).toHaveCount(0)
+  await expect(page.locator('.sidebar .version-menu')).toBeHidden()
+  // Ctrl/⌘K and the header's button still open search.
+  await page.locator('.site-header').getByRole('button', { name: /Search/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
 test('#129: All versions: the menu links a page listing the latest docs and each archived version, with its release', async ({ page }) => {
   const { versions } = JSON.parse(readFileSync(new URL('../versions.json', import.meta.url), 'utf8'))
   await page.goto('/guide/lists')
-  await page.locator('.sidebar .version-menu summary').click()
-  await page.locator('.sidebar .version-menu').getByRole('link', { name: 'All versions' }).click()
+  await page.locator('.site-header').getByRole('button', { name: /^Version: / }).click()
+  await page.locator('#version-menu').getByRole('link', { name: 'All versions' }).click()
   await expect(page).toHaveURL(/\/versions$/)
   const table = page.locator('table.version-list')
   await expect(table.getByRole('link', { name: /\(latest\)/ }).or(table.locator('a[href="/"]'))).toHaveCount(1)
