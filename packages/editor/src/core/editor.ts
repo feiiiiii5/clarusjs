@@ -36,6 +36,11 @@ export type EditorOptions = {
   /** Enter sends and Shift+Enter is a new line (the default), or Enter is a new line and Mod-Enter sends. */
   enterSends?: boolean
   maxLength?: number
+  /**
+   * Whether the document can be sent now, for Enter, Mod-Enter and send(). The default: not blank and within the
+   * limit. A composer with attachments can send them with no text: `({ blank, over }) => !over && (!blank || files.length > 0)`.
+   */
+  canSend?(info: { doc: Node; blank: boolean; over: boolean; editor: Editor }): boolean
   /** Called with files pasted or dropped in; they don't go into the document. */
   onFiles?(files: File[]): void
 }
@@ -63,7 +68,7 @@ export type Editor = {
   addPlugin(spec: PluginSpec<any>): () => void
   focus(): void
   clear(): void
-  /** Sends unless empty or over the limit: calls `onSend`, clears (unless it returned false), and returns true. */
+  /** Sends if it can (`canSend`; by default, not empty and within the limit): calls `onSend`, clears (unless it returned false), and returns true. */
   send(): boolean
   destroy(): void
   view: EditorView
@@ -214,14 +219,17 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
   const clear = () => replace(schema.topNodeType.createAndFill()!)
   const send = () => {
     const doc = view.state.doc
-    if (!sends || isBlank(doc) || (maxLength !== undefined && docLength(doc) > maxLength)) return false
+    if (!sends) return false
+    const blank = isBlank(doc)
+    const over = maxLength !== undefined && docLength(doc) > maxLength
+    if (!(options.canSend ? options.canSend({ doc, blank, over, editor }) : !blank && !over)) return false
     if (options.onSend?.(value.get()) === false) return false
     clear()
     return true
   }
   const command = (name: string, args: unknown[]) => commands[name]?.(...args)
 
-  return {
+  const editor: Editor = {
     value,
     length,
     maxLength,
@@ -253,4 +261,5 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     send,
     destroy() { stop(); view.destroy() },
   }
+  return editor
 }

@@ -288,3 +288,27 @@ test('#1142: an extension that leaves Enter alone (returns false) keeps Enter to
   key(ed, 'Enter')
   expect(onSend).toHaveBeenCalledTimes(1)
 })
+
+test('#1231: canSend decides what Enter and send() send: attachments and no text, here; the default is unchanged', () => {
+  const onSend = vi.fn()
+  const files: string[] = []
+  const ed = createEditor({
+    element: mount(), extensions: composerExtensions(), format: 'html', onSend,
+    canSend: ({ blank, over }) => !over && (!blank || files.length > 0),
+  })
+  key(ed, 'Enter')
+  expect(onSend).not.toHaveBeenCalled() // blank, nothing attached
+  files.push('photo.png')
+  expect(key(ed, 'Enter').defaultPrevented).toBe(true)
+  expect(onSend).toHaveBeenCalledTimes(1)
+  // what canSend is given
+  let seen: { text: string; blank: boolean; over: boolean; editor: Editor } | undefined
+  const other = createEditor({
+    element: mount(), extensions: composerExtensions(), format: 'json', onSend, maxLength: 2,
+    canSend: ({ doc, blank, over, editor }) => { seen = { text: doc.textContent, blank, over, editor }; return false },
+  })
+  type(other, 'abc')
+  expect(other.send()).toBe(false)
+  expect(seen).toEqual({ text: 'abc', blank: false, over: true, editor: other })
+  expect(other.view.state.doc.textContent).toBe('abc') // not sent, not cleared
+})

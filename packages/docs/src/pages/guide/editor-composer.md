@@ -115,6 +115,13 @@ editor.run('bold')
 
 `createEditor()` returns `value` (a signal: set it to replace the document), `length`, `state` (the ProseMirror state after every change, for toolbars), `run(name, ...args)`, `can()`, `active()`, `send()`, `clear()`, `focus()` and `destroy()`.
 
+`canSend` decides whether Enter, Ctrl/⌘+Enter and `send()` send. It gets `{ doc, blank, over, editor }`, and by default it allows a document that isn't blank and is within the limit. A composer with attachments can send them with no text:
+
+```ts
+const editor = createEditor({ element, extensions: composerExtensions(), format: 'json', onSend: post,
+  canSend: ({ blank, over }) => !over && (!blank || files.length > 0) })
+```
+
 Without `onSend` the editor has no send, as for a document rather than a composer: Enter is a new line, Ctrl/⌘+Enter is left to an extension or a plugin to bind, and `send()` returns `false`. `value` is already the new document when a plugin view's `update()` runs.
 
 ## Extensions
