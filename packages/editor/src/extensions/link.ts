@@ -4,6 +4,7 @@ import { attrValue, UNSAFE_URL } from 'clarusjs/runtime'
 import type { Mark } from 'prosemirror-model'
 import type { Command, EditorState } from 'prosemirror-state'
 import { defineExtension } from '../core/extension.ts'
+import { markdownUrl } from '../markdown.ts'
 
 const safe = (href: unknown): href is string => typeof href === 'string' && href.trim() !== '' && attrValue('href', href, 'a') !== UNSAFE_URL
 
@@ -46,7 +47,8 @@ export const link = defineExtension({
       inclusive: false,
       parseDOM: [{ tag: 'a[href]', getAttrs: (el) => { const href = (el as HTMLElement).getAttribute('href'); return safe(href) ? { href } : false } }],
       render: (mark) => ['a', { href: attrValue('href', mark.attrs.href, 'a') as string, rel: 'noopener noreferrer nofollow' }, 0],
-      markdown: { open: '[', close: (mark) => `](${(mark.attrs.href as string).replace(/[()\\]/g, '\\$&').replace(/\s/g, '%20')})` },
+      // an unsafe href (a value that skipped validate()) is never written
+      markdown: { open: '[', close: (mark) => `](${markdownUrl(mark.attrs.href)})` },
     },
   },
   commands: (schema) => ({

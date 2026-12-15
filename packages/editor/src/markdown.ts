@@ -1,5 +1,6 @@
 // @clarusjs/editor/markdown: a document as Markdown (#1153), with no DOM, so it runs on the server too. Each node and
 // mark says how it's written (its spec's `markdown`); one without gives its text. Parsing Markdown is not here.
+import { attrValue, UNSAFE_URL } from 'clarusjs/runtime'
 import type { Mark, Node, Schema } from 'prosemirror-model'
 import type { Extension, MarkdownWriter, MarkSpec, NodeSpec } from './core/extension.ts'
 import { buildSchema } from './core/schema.ts'
@@ -13,12 +14,16 @@ const schemaOf = (extensions: Extension[]) => {
   return s
 }
 
-/** Characters with a meaning anywhere in a line, escaped. */
-const escape = (text: string) => text.replace(/[\\`*_[\]~<]/g, '\\$&')
+/** Characters with a meaning anywhere in a line, escaped; a newline in text is a space (it would start a block). */
+const escape = (text: string) => text.replace(/[\\`*_[\]~<]/g, '\\$&').replace(/\r?\n/g, ' ')
 /** What would start a block at a line's start (a heading, a list, a quote), escaped there. */
 const escapeLineStarts = (text: string) =>
   text.replace(/(^|\\\n)(#{1,6}|[-+]|\d+(?=\.)|>)(?=[\s.]|$)/g, (_, start: string, lead: string) => start + (/^\d/.test(lead) ? lead + '\\' : '\\' + lead))
-const url = (href: string) => href.replace(/[()\\]/g, '\\$&').replace(/\s/g, '%20')
+/** A link or image destination: never one with an unsafe scheme (a value that skipped validate()), parentheses and
+ * spaces escaped. */
+export const markdownUrl = (href: unknown) =>
+  typeof href !== 'string' || attrValue('href', href, 'a') === UNSAFE_URL ? '' : href.replace(/[()\\]/g, '\\$&').replace(/\s/g, '%20')
+const url = markdownUrl
 /** Inline code: a fence longer than any run of backticks inside, padded when the text touches one. */
 const codeSpan = (text: string) => {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length))
@@ -43,7 +48,8 @@ const writer: MarkdownWriter = {
       for (let i = keep; i < marks.length; i++) out += side(marks[i]!, 'open')
       active = marks
       if (child.isText) out += child.marks.some((m) => m.type.spec.code) ? codeSpan(child.text!) : escape(child.text!)
-      else out += (child.type.spec as NodeSpec).markdown?.(child, writer) ?? child.type.spec.leafText?.(child) ?? ''
+      // a leaf's text is data (a mention's label): escaped, unlike a node's own markdown()
+      else out += (child.type.spec as NodeSpec).markdown?.(child, writer) ?? escape(child.type.spec.leafText?.(child) ?? '')
     })
     for (let i = active.length - 1; i >= 0; i--) out += side(active[i]!, 'close')
     return escapeLineStarts(out)

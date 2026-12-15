@@ -49,3 +49,16 @@ test('an extension adds its own: a node\'s markdown(), a mark\'s open and close;
   const exts = [...composerExtensions(), variable, callout]
   expect(md('<p>Dear <span data-var="name">name</span>, <mark>note</mark></p><aside><p>plain</p></aside>', exts)).toBe('Dear {{name}}, ==note==\n\nplain')
 })
+
+test('security: a leaf\'s text is escaped, an unsafe URL is never written, and a newline in text starts no block', () => {
+  const exts = [...composerExtensions(), ...richTextExtensions().filter((e) => e.name === 'image')]
+  const para = (...content: unknown[]) => ({ type: 'doc', content: [{ type: 'paragraph', content }] })
+  // a mention's label is data: [x](javascript:…) in it stays text
+  expect(toMarkdown(para({ type: 'mention', attrs: { id: 'u', label: 'x](javascript:alert(1))' } }), exts)).toBe('@x\\](javascript:alert(1))')
+  // JSON that skipped validate(): a javascript: href or src isn't written
+  const link = { type: 'text', text: 'go', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] }
+  expect(toMarkdown(para(link), exts)).toBe('[go]()')
+  expect(toMarkdown(para({ type: 'image', attrs: { src: ' JaVaScRiPt:alert(1)', alt: 'x' } }), exts)).toBe('![x]()')
+  // a newline inside a text node is a space: it can't start a heading or a list
+  expect(toMarkdown(para({ type: 'text', text: 'a\n# not a heading\n- nor a list' }), exts)).toBe('a # not a heading - nor a list')
+})

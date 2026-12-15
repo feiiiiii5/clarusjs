@@ -33,7 +33,7 @@ export type MarkdownWriter = {
   inline(node: Node): string
   blocks(node: Node, separator?: string): string
   escape(text: string): string
-  /** A URL as a link or image destination: parentheses and spaces escaped. */
+  /** A URL as a link or image destination: an unsafe one (javascript:) gives "", parentheses and spaces escaped. */
   url(href: string): string
 }
 
