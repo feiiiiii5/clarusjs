@@ -122,6 +122,21 @@
     @apply opacity-[0.55] cursor-not-allowed;
   }
   /* No display here: the behaviour shows and hides the list with the hidden attribute. */
+  :where(:has(> [data-part='block-handle'])) {
+    @apply relative;
+  }
+  :where(:has(> [data-part='block-handle'])) > :where([role='textbox']) {
+    @apply ps-[calc(var(--ui-space)_*_8)];
+  }
+  :where([data-part='block-handle']) {
+    @apply absolute start-(--ui-space-1) mt-(--ui-space-1) w-[1.5em] h-[1.5em] p-0 border-0 rounded-(--ui-radius-sm) bg-transparent text-(color:--ui-muted) [font:inherit] leading-none cursor-grab opacity-0;
+  }
+  :where([data-part='block-handle'])::before {
+    @apply content-['⠿'];
+  }
+  :where(:hover > [data-part='block-handle'][data-pos], [data-part='block-handle']:focus-visible) {
+    @apply opacity-100;
+  }
   :where([data-part='suggestions']) {
     @apply z-(--ui-z-overlay) min-w-[200px] max-w-[calc(100vw_-_var(--ui-space-8))] max-h-[240px] overflow-y-auto m-0 p-(--ui-space-1) list-none border border-solid border-(color:--ui-border) rounded-(--ui-radius) bg-(color:--ui-popover) text-(color:--ui-popover-fg) shadow-(--ui-shadow) font-(family-name:--ui-font) text-(length:--ui-font-size);
   }

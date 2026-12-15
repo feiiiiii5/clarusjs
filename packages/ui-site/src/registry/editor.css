@@ -216,6 +216,36 @@
     cursor: not-allowed;
   }
   /* No display here: the behaviour shows and hides the list with the hidden attribute. */
+  /* The block handle (@clarusjs/editor's moveBlocks({ handle: true })): beside the block under the pointer, shown
+     while the box is hovered or the handle focused; the text makes room for it. */
+  :where(:has(> [data-part='block-handle'])) {
+    position: relative;
+  }
+  :where(:has(> [data-part='block-handle'])) > :where([role='textbox']) {
+    padding-inline-start: calc(var(--ui-space) * 8);
+  }
+  :where([data-part='block-handle']) {
+    position: absolute;
+    inset-inline-start: var(--ui-space-1);
+    margin-top: var(--ui-space-1);
+    width: 1.5em;
+    height: 1.5em;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-muted);
+    font: inherit;
+    line-height: 1;
+    cursor: grab;
+    opacity: 0;
+  }
+  :where([data-part='block-handle'])::before {
+    content: '⠿';
+  }
+  :where(:hover > [data-part='block-handle'][data-pos], [data-part='block-handle']:focus-visible) {
+    opacity: 1;
+  }
   :where([data-part='suggestions']) {
     z-index: var(--ui-z-overlay);
     min-width: 200px;
