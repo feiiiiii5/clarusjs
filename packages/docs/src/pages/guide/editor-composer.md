@@ -130,6 +130,35 @@ const highlight = defineExtension({
 })
 ```
 
+### Blocks
+
+A document editor needs more blocks than a composer. Each block below is an extension of its own, in no default list; `richTextExtensions()` lists them all, with the composer's marks and link, code blocks, Markdown shortcuts and history. Pass the same list to `validate()` and `renderHTML()` on the server.
+
+| Extension | HTML | Commands | Keys | As you type |
+|---|---|---|---|---|
+| `heading({ levels })` (1 to 3 by default) | `<h1>`…`<h6>` | `heading(level)`, `paragraph()` | Ctrl/⌘+Alt+level | `## ` |
+| `bulletList` (with `listItem`) | `<ul><li>` | `bulletList` | Ctrl/⌘+Shift+8 | `- ` |
+| `orderedList` (with `listItem`) | `<ol start>` | `orderedList` | Ctrl/⌘+Shift+7 | `1. ` |
+| `taskList` | `<ul data-type="task-list"><li data-checked>` | `taskList`, `toggleTask` | | `[ ] `, `[x] ` |
+| `blockquote` | `<blockquote>` | `blockquote` (in or out) | Ctrl/⌘+Shift+. | `> ` |
+| `strike` | `<s>` | `strike` | Ctrl/⌘+Shift+X | `~~text~~` |
+| `horizontalRule` | `<hr>` | `horizontalRule` | | `---` |
+| `image` | `<img src alt>` | `image({ src, alt })` | | |
+
+- **In a list item:** Enter starts the next item, Enter on an empty item leaves the list, Tab nests the item and Shift+Tab lifts it.
+- **A list command run again** takes the selection back out of the list.
+- **A heading level** outside the extension's `levels` is refused, by `validate()` too.
+- **An image's `src`** passes clarusjs's URL check, as a link's `href` does: a `javascript:` image is dropped when pasted, refused by the command, and refused by `validate()`.
+- **Markdown shortcuts:** the `As you type` column works when `markdownShortcuts` is in the list, for whichever of these blocks the editor has.
+
+```ts
+import { editor, richTextExtensions } from '@clarusjs/editor'
+import { validate } from '@clarusjs/editor/server'
+
+editor(el, { extensions: richTextExtensions({ headingLevels: [2, 3] }), format: 'json' })
+const result = validate(body, richTextExtensions({ headingLevels: [2, 3] }))
+```
+
 ### An extension, live
 
 Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.
