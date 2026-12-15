@@ -20,7 +20,7 @@ The parts come from `@clarusjs/editor` (install it); the look is `editor.css`, i
 - **`<editor-field>`**: Enter sends `(send)` and Shift+Enter is a new line, or with `[enterSends]="false"` Enter is a new line and Ctrl/⌘+Enter sends. Files pasted or dropped go to `(files)`. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block.
 - **`<editor-toolbar>`** with **`<editor-tool command="…">`**: `bold`, `italic`, `code`, `link`, `codeBlock`, `undo`, `redo`.
 - **`<editor-suggestions char="@">`** asks `(search)` for people (answer with `$event.respond(items)`); **`char="/"`** lists `[commands]` and sends `(command)`; **`char=":"`** suggests emoji by GitHub's shortcodes.
-- **`<editor-count>`**, **`<editor-send>`** and **`<editor-files>`**: the length against the field's `[maxLength]`, a submit button that sends (disabled while blank; `[busy]` makes it Stop, with `(stop)`), a file picker.
+- **`<editor-count>`**, **`<editor-send>`** and **`<editor-files>`**: the length against the field's `[maxLength]`, a submit button that sends (disabled while blank; `[busy]` makes it Stop, with `(stop)`), a file picker. An icon of your own goes inside either one: `icon=""` drops the files button's 📎, and `iconOnly` drops Send's text. `label` stays the accessible name.
 
 Whole examples built from these, to copy and change: the [chat composer](/blocks/chat-composer) and the [comment box](/blocks/comment-box). Whatever the browser sends, check it on the server with `validate()` from `@clarusjs/editor/server` (the field posts `<name>-format` beside the value: pass it as `format`).
 

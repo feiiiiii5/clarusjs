@@ -83,6 +83,15 @@ test('the field from the server: a labelled textarea with the value as its text,
   const html = await render('field', { id: 'c', name: 'msg', label: 'Reply', placeholder: 'Reply…', format: 'html', value: '<p>Hi &amp; <b>bye</b></p>' })
   expect(html).toMatch(/<textarea id="c" data-part="editor" name="msg" placeholder="Reply…" aria-label="Reply" rows="3"[^>]*>\nHi &amp; bye<\/textarea>/)
   expect(html).toMatch(/<input type="hidden" name="msg-format"[^>]* value="text"/)
+  // #1154: the 📎 and Send's text give way to markup of your own, the accessible name still the label
+  const svg = '<svg data-icon="paperclip"></svg>'
+  expect(await render('files', {})).toMatch(/<button type="button" data-part="attach" aria-label="Attach files"[^>]*>(<!--[^>]*-->)*📎/)
+  const attach = await render('files', { icon: '' }, { default: svg })
+  expect(attach).toMatch(/aria-label="Attach files"[^>]*>(<!--[^>]*-->)*<svg data-icon="paperclip">/)
+  expect(attach).not.toContain('📎')
+  const send = await render('send', { field: 'msg', iconOnly: true }, { default: svg })
+  expect(send).toMatch(/aria-label="Send"[^>]*>(<!--[^>]*-->)*<svg data-icon="paperclip"><\/svg>(<!--[^>]*-->)*<\/button>/)
+  expect((await render('send', { field: 'msg' }, { default: svg })).replace(/<!--[^>]*-->/g, '')).toMatch(/<svg data-icon="paperclip"><\/svg>Send<\/button>/)
   // the tools start disabled: nothing to run until the field's editor does
   expect(await render('tool', { command: 'bold', label: 'Bold' }, { default: 'B' })).toMatch(/<button type="button" data-part="tool" data-command="bold" aria-label="Bold" aria-pressed="false" disabled[^>]*>B<\/button>/)
 })

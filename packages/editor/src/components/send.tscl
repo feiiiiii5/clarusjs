@@ -7,6 +7,7 @@
   emits (stop) too. data-state is idle or busy.
 
   <editor-send [field]="'msg'" label="Send" [busy]="streaming" (stop)="abort()" />
+  <editor-send [field]="'msg'" label="Send" iconOnly><svg …/></editor-send>   (content of your own; the label names it)
 
   Headless: data-part="send".
 --}}
@@ -24,7 +25,9 @@
     busy?: boolean
     /** The button's text while busy. */
     stopLabel?: string
-  }>(() => ({ label: 'Send', busy: false, stopLabel: 'Stop' }))
+    /** Only the content (an icon): the label, or stopLabel, names the button for screen readers instead. */
+    iconOnly?: boolean
+  }>(() => ({ label: 'Send', busy: false, stopLabel: 'Stop', iconOnly: false }))
   const emit = defEvents<{ stop: {} }>()
   let blocked = state(false)
   let current: Editor | undefined
@@ -68,4 +71,5 @@
 </script>
 
 <button [type]="props.busy ? 'button' : 'submit'" data-part="send" [data-state]="props.busy ? 'busy' : 'idle'"
-  [disabled]="!props.busy && blocked" [use]="wire" (click)="click($event)">{{ props.busy ? props.stopLabel : props.label }}</button>
+  [disabled]="!props.busy && blocked" [aria-label]="props.iconOnly ? (props.busy ? props.stopLabel : props.label) : false" [use]="wire"
+  (click)="click($event)"><slot />{{ props.iconOnly ? '' : props.busy ? props.stopLabel : props.label }}</button>
