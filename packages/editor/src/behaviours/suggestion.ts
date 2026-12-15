@@ -13,7 +13,15 @@ import { editorOf } from '../core/registry.ts'
  * One suggestion: an id, the label shown, and for emoji the character.
  * @see https://clarusjs.com/guide/editor-composer#suggestions
  */
-export type SuggestionItem = { id: string; label: string; char?: string }
+export type SuggestionItem = {
+  id: string
+  label: string
+  char?: string
+  /** A second line of text, shown by default as `data-part="suggestion-hint"` (`## then space`). */
+  hint?: string
+  /** Items in a row with the same group come under one heading (`data-part="suggestion-group"`). */
+  group?: string
+}
 
 /**
  * What `suggestion()` takes.
@@ -30,6 +38,21 @@ export type SuggestionOptions = {
   pick(item: SuggestionItem, range: { from: number; to: number }, editor: Editor): void
   /** Characters to type after the trigger before it opens. Default 2 for ":", else 0. */
   minLength?: number
+  /**
+   * Fills an option (an avatar, an icon, a description); the behaviour keeps its id, role and aria-selected. By
+   * default its label (after its char), then its hint.
+   */
+  render?(item: SuggestionItem, li: HTMLLIElement): void
+}
+
+/** An option's default content: the char and label, then the hint. */
+function fill(item: SuggestionItem, li: HTMLLIElement) {
+  li.textContent = item.char ? `${item.char} ${item.label}` : item.label
+  if (!item.hint) return
+  const hint = document.createElement('span')
+  hint.dataset.part = 'suggestion-hint'
+  hint.textContent = item.hint
+  li.append(hint)
 }
 
 const DEBOUNCE = 200
@@ -85,15 +108,21 @@ export function suggestion(list: HTMLElement, options: SuggestionOptions): () =>
 
   const optionId = (i: number) => `${list.id}-${i}`
   function render() {
-    list.replaceChildren(...items.map((item, i) => {
+    list.replaceChildren(...items.flatMap((item, i) => {
       const li = document.createElement('li')
+      ;(options.render ?? fill)(item, li)
       li.id = optionId(i)
       li.setAttribute('role', 'option')
       li.setAttribute('aria-selected', String(i === active))
       li.dataset.part = 'suggestion'
-      li.textContent = item.char ? `${item.char} ${item.label}` : item.label
       li.addEventListener('mousedown', (e) => { e.preventDefault(); pick(i) })
-      return li
+      if (!item.group || item.group === items[i - 1]?.group) return [li]
+      // a heading, not an option: arrow keys and aria-activedescendant pass it by
+      const heading = document.createElement('li')
+      heading.setAttribute('role', 'presentation')
+      heading.dataset.part = 'suggestion-group'
+      heading.textContent = item.group
+      return [heading, li]
     }))
     view.dom.setAttribute('aria-activedescendant', optionId(active))
   }

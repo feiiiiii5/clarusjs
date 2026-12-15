@@ -203,6 +203,7 @@ The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `co
 The parts are made of behaviours, each `(element, options) → dispose` for `[use]`, so you can build your own:
 
 - **`editor`** makes an editor inside the element; `editorOf(element)` finds it again.
+- **`suggestion`'s options:** an item's `hint` shows as `data-part="suggestion-hint"`. Items in a row with the same `group` come under a heading (`data-part="suggestion-group"`, `role="presentation"`), which the arrow keys pass by. `render(item, li)` fills an option your own way (an avatar, an icon, a description). The behaviour keeps the option's id, role and `aria-selected`, so the combobox stays the same.
 - **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop.
 - **`suggestion`** opens a list for a trigger character, with your `search` and `pick`.
 - **`content`** shows a value as the editor shows it (a sent message, a stored comment), through the schema.
