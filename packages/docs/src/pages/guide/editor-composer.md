@@ -113,7 +113,16 @@ effect(() => console.log(editor.length.get()))
 editor.run('bold')
 ```
 
-`createEditor()` returns `value` (a signal: set it to replace the document), `length`, `state` (the ProseMirror state after every change, for toolbars), `run(name, ...args)`, `can()`, `active()`, `send()`, `clear()`, `focus()` and `destroy()`.
+`createEditor()` returns:
+
+- **`value`**: a signal of the document in the chosen format. Set it to replace the document.
+- **`length`**: a signal of the length in graphemes, a mention counting as its label. **`maxLength`** is the limit, if any, and **`over`** is a signal of whether the length is past it.
+- **`state`**: a signal of the ProseMirror state after every change, the selection's included. Read it for a toolbar of your own.
+- **`run(name, ...args)`** and **`can(name, ...args)`**: run a command by name (`bold`, `link`, `undo`, an extension's), or ask whether it can run.
+- **`active(name)`**: whether a mark or block is active at the selection.
+- **`addPlugin(spec)`**: adds a ProseMirror plugin ahead of the editor's own, and returns a function that removes it. See [Extending the editor](#extending-the-editor).
+- **`send()`**, **`clear()`**, **`focus()`** and **`destroy()`**.
+- **`view`** and **`schema`**: the ProseMirror view and schema, for what the rest doesn't cover.
 
 Without `onSend` the editor has no send, as for a document rather than a composer: Enter is a new line, Ctrl/⌘+Enter is left to an extension or a plugin to bind, and `send()` returns `false`. `value` is already the new document when a plugin view's `update()` runs.
 
@@ -202,6 +211,86 @@ Here an extension adds a highlight mark: its command (for the toolbar's button),
 The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `code`, `link` (URL-checked), `codeBlock`, `mention`, `markdownShortcuts`, `history`, `placeholder(text)`, and `composerExtensions()`, the composer's list.
 
 `buildSchema(extensions)` gives the ProseMirror schema for a list: their nodes in order (the first is the top node, unless one is `doc`) and marks, each `render` used as `toDOM`. It throws, naming them, when an extension `requires` one that's missing, `conflicts` with one that's there, or defines a node or mark another one defines too. The editor and `validate()` build theirs with it; call it yourself for ProseMirror code of your own (`buildSchema(composerExtensions())`).
+
+## Extending the editor
+
+Everything below imports ProseMirror from `@clarusjs/editor/pm`.
+
+**Order.** A key goes to the first handler that takes it. The order is:
+
+1. Plugins added with `addPlugin()`, the latest first.
+2. The editor's input-method guard: in Safari, the Enter that confirms a word goes no further.
+3. Each extension's `keys`, in the order the extensions are listed.
+4. The editor's Enter: send, or a new line.
+5. Input rules.
+6. ProseMirror's base keys (Backspace, Delete, arrows across nodes).
+7. Each extension's `plugins`, then its `nodeViews`.
+
+To take a key before the editor's Enter, bind it in an extension's `keys` or add a plugin with `addPlugin()`.
+
+**Decorations** style or mark up a range without changing the document: search hits, a diff, ghost text. An extension's `plugins` gives the editor a plugin with a `decorations` prop:
+
+```ts
+import { defineExtension } from '@clarusjs/editor'
+import { Decoration, DecorationSet, Plugin } from '@clarusjs/editor/pm'
+
+const todos = defineExtension({
+  name: 'todos',
+  plugins: () => [new Plugin({
+    props: {
+      decorations(state) {
+        const found: Decoration[] = []
+        state.doc.descendants((node, pos) => {
+          if (!node.isText) return
+          for (const m of node.text!.matchAll(/TODO/g)) found.push(Decoration.inline(pos + m.index, pos + m.index + 4, { class: 'todo' }))
+        })
+        return DecorationSet.create(state.doc, found)
+      },
+    },
+  })],
+})
+```
+
+**Node views** draw a node with DOM of your own in the browser, such as a checkbox the person can tick. `nodeViews` maps node names to ProseMirror node view constructors. The server still renders the node's `render`.
+
+```ts
+import type { NodeViewConstructor } from '@clarusjs/editor/pm'
+
+const checkbox: NodeViewConstructor = (node, view, getPos) => {
+  const dom = document.createElement('input')
+  dom.type = 'checkbox'
+  dom.checked = node.attrs.checked
+  dom.addEventListener('change', () => view.dispatch(view.state.tr.setNodeAttribute(getPos()!, 'checked', dom.checked)))
+  return { dom }
+}
+const tasks = defineExtension({
+  name: 'tasks',
+  nodes: { check: { group: 'inline', inline: true, atom: true, attrs: { checked: { default: false } },
+    parseDOM: [{ tag: 'input[type=checkbox]', getAttrs: (d) => ({ checked: (d as HTMLInputElement).hasAttribute('checked') }) }],
+    render: (n) => ['input', { type: 'checkbox', ...(n.attrs.checked ? { checked: '' } : {}) }] } },
+  nodeViews: () => ({ check: checkbox }),
+})
+```
+
+**A key for a while**, such as Enter picking from a menu of your own while it's open: `addPlugin()` puts it ahead of everything else. The function it returns takes the key away again.
+
+```ts
+const remove = editor.addPlugin({ props: { handleKeyDown: (view, event) => event.key === 'Enter' && (pick(), true) } })
+// once the menu closes
+remove()
+```
+
+**A toolbar of your own** reads `editor.state` in an effect, so it updates on every change, the selection's included:
+
+```ts
+effect(() => {
+  editor.state.get()
+  boldButton.setAttribute('aria-pressed', String(editor.active('bold')))
+  boldButton.disabled = !editor.can('bold')
+})
+```
+
+These snippets run as written in the editor's tests (`packages/editor/test/extending.test.ts`).
 
 ## Behaviours
 

@@ -3,6 +3,7 @@
 import type { InputRule } from 'prosemirror-inputrules'
 import type { DOMOutputSpec, MarkSpec as PMMarkSpec, Mark, Node, NodeSpec as PMNodeSpec, Schema } from 'prosemirror-model'
 import type { Command, Plugin } from 'prosemirror-state'
+import type { NodeViewConstructor } from 'prosemirror-view'
 
 /**
  * A node type: ProseMirror's NodeSpec, with `render` (a DOM-free description of its HTML, used in the browser and to
@@ -32,6 +33,8 @@ export type Extension = {
   keys?: (schema: Schema) => Record<string, Command>
   inputRules?: (schema: Schema) => InputRule[]
   plugins?: (schema: Schema) => Plugin[]
+  /** Node views by node name, in the browser (the server renders `render`): sugar for a plugin's `nodeViews` prop. */
+  nodeViews?: (schema: Schema) => Record<string, NodeViewConstructor>
   requires?: string[]
   conflicts?: string[]
 }
