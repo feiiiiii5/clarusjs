@@ -6,6 +6,8 @@ import { TextSelection } from 'prosemirror-state'
 import { composerExtensions } from '../src/extensions/composer.ts'
 import { editor, editorOf } from '../src/behaviours/editor.ts'
 import { toolbar } from '../src/behaviours/toolbar.ts'
+import { toggleMark } from 'prosemirror-commands'
+import { defineExtension } from '../src/core/extension.ts'
 
 let stops: (() => void)[] = []
 afterEach(() => { stops.forEach((s) => s()); stops = []; document.body.innerHTML = ''; vi.unstubAllGlobals() })
@@ -63,4 +65,30 @@ test('review: tools that start disabled (as <editor-tool> renders them) get a Ta
   stops.push(editor(el, { extensions: composerExtensions(), format: 'json' }))
   stops.push(toolbar(document.getElementById('bar')!, { editor: el }))
   expect([...document.querySelectorAll('#bar button')].map((b) => (b as HTMLButtonElement).tabIndex)).toEqual([0, -1])
+})
+
+// #1148: a button's data-args (JSON) go to run, can and active
+test('a button with data-args runs, disables and shows as pressed with its arguments', () => {
+  const size = defineExtension({
+    name: 'size',
+    requires: ['base'],
+    marks: { size: { attrs: { level: { default: 1 } }, parseDOM: [{ tag: 'span[data-size]' }], render: (m) => ['span', { 'data-size': m.attrs.level }, 0] } },
+    commands: (schema) => ({ size: (level: number) => (level > 3 ? () => false : toggleMark(schema.marks.size!, { level })) }),
+    // the mark at the selection's start, of that level
+    active: (schema) => ({ size: (state, level?: number) => (state.doc.nodeAt(state.selection.from)?.marks ?? []).some((m) => m.type === schema.marks.size && (level === undefined || m.attrs.level === level)) }),
+  })
+  document.body.innerHTML = '<div id="ed"></div><div id="bar" aria-label="Size">'
+    + '<button type="button" data-command="size" data-args="[2]">2</button><button type="button" data-command="size" data-args="[3]">3</button>'
+    + '<button type="button" data-command="size" data-args="[9]">9</button><button type="button" data-command="size" data-args="[2">bad</button></div>'
+  const el = document.getElementById('ed')!
+  stops.push(editor(el, { extensions: [...composerExtensions(), size], format: 'json' }))
+  stops.push(toolbar(document.getElementById('bar')!, { editor: el }))
+  const ed = editorOf(el)!
+  ed.view.dispatch(ed.view.state.tr.insertText('hello'))
+  ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, 1, 6)))
+  const [two, three, nine, bad] = [...document.querySelectorAll<HTMLButtonElement>('#bar button')]
+  expect([two!.disabled, three!.disabled, nine!.disabled, bad!.disabled]).toEqual([false, false, true, true]) // can(size, 9) is false; bad JSON can't run
+  two!.click()
+  expect(ed.active('size', 2)).toBe(true)
+  expect([two!.getAttribute('aria-pressed'), three!.getAttribute('aria-pressed')]).toEqual(['true', 'false'])
 })

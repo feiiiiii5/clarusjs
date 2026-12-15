@@ -38,7 +38,7 @@ The editor comes as small parts you put together, each its own island. Use them 
 ```
 
 - **`<editor-field>`** is the editor. Enter sends: `(send)` gets the value, then it clears (a send cancelled with `$info.cancel()` keeps the text). **Shift+Enter** is a new line. In a code block Enter is a new line and **Ctrl/⌘+Enter** sends; with `[enterSends]="false"` Enter is always a new line. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block. Files pasted or dropped go to `(files)` as `File`s, never into the text. `[codeBlocks]` and `[mentions]` turn those off.
-- The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`).
+- The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`; a command's arguments as `[args]="[2]"`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`).
 - The parts are headless: `@clarusjs/ui` styles them by `data-part`, and a class on a part's tag lands on its top-level element (on the field, its box). Their [page on ui.clarusjs.com](https://ui.clarusjs.com/components/editor) has the API; the [chat composer](https://ui.clarusjs.com/blocks/chat-composer) and [comment box](https://ui.clarusjs.com/blocks/comment-box) there are whole examples to copy.
 
 ## Loading
@@ -203,7 +203,7 @@ The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `co
 The parts are made of behaviours, each `(element, options) → dispose` for `[use]`, so you can build your own:
 
 - **`editor`** makes an editor inside the element; `editorOf(element)` finds it again.
-- **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop.
+- **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop. A command's arguments go in `data-args` as JSON (`data-command="heading" data-args="[2]"`): `run`, `can` and `active` all get them. A button whose `data-args` isn't JSON stays disabled.
 - **`suggestion`** opens a list for a trigger character, with your `search` and `pick`.
 - **`content`** shows a value as the editor shows it (a sent message, a stored comment), through the schema.
 - **`onEditor(id, wire)`** wires anything to the editor of the field with that id, now or once it runs: it's how the parts find their field.

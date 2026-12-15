@@ -18,7 +18,7 @@ The parts come from `@clarusjs/editor` (install it); the look is `editor.css`, i
 <<< ../../registry/editor-demo.tscl
 
 - **`<editor-field>`**: Enter sends `(send)` and Shift+Enter is a new line, or with `[enterSends]="false"` Enter is a new line and Ctrl/⌘+Enter sends. Files pasted or dropped go to `(files)`. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block.
-- **`<editor-toolbar>`** with **`<editor-tool command="…">`**: `bold`, `italic`, `code`, `link`, `codeBlock`, `undo`, `redo`.
+- **`<editor-toolbar>`** with **`<editor-tool command="…">`**: `bold`, `italic`, `code`, `link`, `codeBlock`, `undo`, `redo`, or one an extension adds. A command that takes arguments gets them from `[args]`: `<editor-tool command="heading" [args]="[2]" label="Heading 2">`.
 - **`<editor-suggestions char="@">`** asks `(search)` for people (answer with `$event.respond(items)`); **`char="/"`** lists `[commands]` and sends `(command)`; **`char=":"`** suggests emoji by GitHub's shortcodes.
 - **`<editor-count>`**, **`<editor-send>`** and **`<editor-files>`**: the length against the field's `[maxLength]`, a submit button that sends, a file picker.
 
