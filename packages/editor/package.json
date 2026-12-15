@@ -27,6 +27,7 @@
     "./plain-text": "./src/core/plain-text.ts",
     "./registry": "./src/core/registry.ts",
     "./toolbar": "./src/behaviours/toolbar.ts",
+    "./bubble": "./src/behaviours/bubble.ts",
     "./suggestion": "./src/behaviours/suggestion.ts",
     "./content": "./src/behaviours/content.ts",
     "./editor": "./src/behaviours/editor.ts",
@@ -66,6 +67,10 @@
       "./toolbar": {
         "types": "./dist/behaviours/toolbar.d.ts",
         "default": "./dist/behaviours/toolbar.js"
+      },
+      "./bubble": {
+        "types": "./dist/behaviours/bubble.d.ts",
+        "default": "./dist/behaviours/bubble.js"
       },
       "./suggestion": {
         "types": "./dist/behaviours/suggestion.d.ts",

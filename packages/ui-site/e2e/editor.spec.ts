@@ -12,11 +12,11 @@ test('editor page: the parts load, the field takes over on first focus with what
   await page.goto('/components/editor')
   const demo = page.locator('.demo').first()
   expect(await axeViolations(page)).toEqual([])
-  await expect(demo.locator('[data-command=bold]')).toBeDisabled() // nothing to run until the field's editor does
+  await expect(demo.locator('[data-command=bold]').first()).toBeDisabled() // nothing to run until the field's editor does
   await demo.getByRole('textbox', { name: 'Notes' }).click()
   await page.keyboard.type('Some notes')
   await expect(demo.locator('[contenteditable=true]')).toHaveText('Some notes')
-  await expect(demo.locator('[data-command=bold]')).toBeEnabled()
+  await expect(demo.locator('[data-command=bold]').first()).toBeEnabled()
   await expect(demo.locator('[data-part=count]')).toHaveText('10/1000')
 })
 
@@ -109,4 +109,24 @@ test('editor page: at 1280px every tool shows; at 360px the rest are in More, no
   await menu.getByRole('menuitemcheckbox', { name: 'Code block' }).click()
   await expect(menu).toBeHidden()
   await expect(demo.locator('[contenteditable=true] pre')).toHaveText('Some notes')
+test('editor page at 390px: selecting text shows the bubble above it, inside the window; its tools run; Escape hides it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/components/editor')
+  const demo = page.locator('.demo').first()
+  const bubble = demo.locator('[data-part=bubble]')
+  await demo.getByRole('textbox', { name: 'Notes' }).click()
+  await page.keyboard.type('Select these words in the notes')
+  await expect(bubble).toBeHidden()
+  await page.keyboard.press('Shift+Home')
+  await expect(bubble).toBeVisible()
+  const box = (await bubble.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  await bubble.getByRole('button', { name: 'Bold' }).click()
+  await expect(demo.locator('[contenteditable=true] strong')).toHaveText('Select these words in the notes')
+  await expect(demo.locator('[contenteditable=true]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(bubble).toBeHidden()
+  await page.keyboard.press('End')
+  await expect(bubble).toBeHidden()
 })
