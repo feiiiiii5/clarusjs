@@ -57,6 +57,8 @@ export type Editor = {
   /** The limit (maxLength), if any, and whether the length is past it. */
   maxLength: number | undefined
   over: ReadSignal<boolean>
+  /** Whether send() would send now: the same check (`canSend`, or not blank and within the limit), for a Send button. */
+  sendable: ReadSignal<boolean>
   /** The ProseMirror state, after every change (the selection's too): for toolbars. */
   state: ReadSignal<EditorState>
   /** Runs a command by name (`bold`, `link`, `undo`…), with its arguments: false when it can't run. */
@@ -217,12 +219,14 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
   })
 
   const clear = () => replace(schema.topNodeType.createAndFill()!)
-  const send = () => {
-    const doc = view.state.doc
+  const can = (doc: Node) => {
     if (!sends) return false
     const blank = isBlank(doc)
     const over = maxLength !== undefined && docLength(doc) > maxLength
-    if (!(options.canSend ? options.canSend({ doc, blank, over, editor }) : !blank && !over)) return false
+    return options.canSend ? options.canSend({ doc, blank, over, editor }) : !blank && !over
+  }
+  const send = () => {
+    if (!can(view.state.doc)) return false
     if (options.onSend?.(value.get()) === false) return false
     clear()
     return true
@@ -234,6 +238,7 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     length,
     maxLength,
     over: derived(() => maxLength !== undefined && length.get() > maxLength),
+    sendable: derived(() => can(current.get().doc)),
     state: current,
     view,
     schema,

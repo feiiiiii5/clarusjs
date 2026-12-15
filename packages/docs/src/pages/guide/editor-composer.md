@@ -83,7 +83,7 @@ pick: (item, range, e) => e.view.dispatch(e.view.state.tr.insertText(item.char, 
 
 ## Limits
 
-`[maxLength]` shows a count and disables Send past it. Length is counted in graphemes, as people count: a family emoji is one, and a mention counts as its label. The server counts the same way.
+`[maxLength]` shows a count and disables Send past it. Send is disabled while the field is blank too, or whenever `send()` wouldn't send (the editor's `sendable`). While a reply streams, `[busy]="streaming"` turns it into Stop: the same button, so focus stays on it, and it emits `(stop)`, as does Esc in the field. Length is counted in graphemes, as people count: a family emoji is one, and a mention counts as its label. The server counts the same way.
 
 ## On the server
 

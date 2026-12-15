@@ -271,3 +271,36 @@ test('review #648: the field posts the format its running editor serializes, eve
   expect(marker()).toBe('json') // the running editor still writes JSON
   expect(() => JSON.parse(document.querySelector<HTMLInputElement>('input[type=hidden][name=msg]')!.value)).not.toThrow()
 })
+
+test('#1155: Send is disabled while the field is blank; [busy] makes it Stop, a plain button that emits (stop), and Esc in the field stops too', async () => {
+  const p = await page()
+  expect(p.button('[data-part=send]').disabled).toBe(false) // before the editor: a plain submit
+  const { type } = await p.attachField()
+  expect(p.button('[data-part=send]').disabled).toBe(true) // blank
+  type('hi')
+  expect(p.button('[data-part=send]').disabled).toBe(false)
+  document.body.innerHTML = ''
+
+  const { a } = await twoFields()
+  const send = await part('send', { field: 'a' })
+  const button = send.el.querySelector('button')!
+  expect(button.dataset.state).toBe('idle')
+  expect(button.textContent).toBe('Send')
+  await send.update({ busy: true })
+  expect(button.dataset.state).toBe('busy')
+  expect(button.type).toBe('button') // never submits the form
+  expect(button.textContent).toBe('Stop')
+  expect(button.disabled).toBe(false)
+  button.focus()
+  button.click()
+  expect(document.activeElement).toBe(button) // the same button: focus stays
+  expect(events.filter((e) => e.name === 'stop')).toHaveLength(1)
+  expect(events.some((e) => e.name === 'sent')).toBe(false)
+  const esc = () => a.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  esc()
+  expect(events.filter((e) => e.name === 'stop')).toHaveLength(2)
+  await send.update({ busy: false })
+  esc()
+  expect(events.filter((e) => e.name === 'stop')).toHaveLength(2) // idle: Esc is the field's again
+  expect(button.textContent).toBe('Send')
+})
