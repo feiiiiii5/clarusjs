@@ -130,6 +130,27 @@ const highlight = defineExtension({
 })
 ```
 
+### Toggle and callout
+
+Two blocks for a Notion-style editor. Each is an extension of its own, in no default list.
+
+```ts
+import { callout, toggle } from '@clarusjs/editor'
+
+editor(el, { extensions: [base, toggle, callout({ emoji: '💡' }), history], format: 'json' })
+editor.run('toggle')                  // wrap the selected blocks: the first is the summary
+editor.run('callout', { emoji: '📌' })
+```
+
+- **`toggle`:** `<div data-toggle="open|closed">`.
+  - Its open state is an attribute, so it survives `validate()` and `renderHTML()`.
+  - `fold` opens or closes the toggle with the caret (Ctrl/⌘+Alt+Enter). Running `toggle` inside one lifts its blocks out.
+  - In the browser, a chevron button (`data-part="toggle-button"`, with `aria-expanded`) folds it too.
+  - A closed toggle shows only its first block. `@clarusjs/ui`'s CSS does this with or without JavaScript.
+- **`callout({ emoji, pick })`:** `<aside data-callout="💡">`, one line of text.
+  - `! ` at a line's start makes one. `callout({ emoji })` sets the emoji, and `callout()` with no emoji turns it back into a paragraph.
+  - In the browser, the emoji is a labelled button (`data-part="callout-emoji"`). It calls `pick(current, set, button)`, for a picker of your own, or by default moves to the next of 💡 📌 ⚠️ ✅.
+
 ### An extension, live
 
 Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.

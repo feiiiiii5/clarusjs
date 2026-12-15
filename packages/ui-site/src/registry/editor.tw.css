@@ -110,6 +110,28 @@
   :where([data-part='suggestion'][aria-selected='true']) {
     @apply bg-(color:--ui-accent-soft) text-(color:--ui-accent-soft-fg) forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:**:text-inherit;
   }
+  :where([data-toggle='closed']:not(:has(> [data-part='toggle-content']))) > :where(:not(:first-child)),
+  :where([data-toggle='closed']) > :where([data-part='toggle-content']) > :where(:not(:first-child)) {
+    @apply hidden;
+  }
+  :where([data-toggle]:has(> [data-part='toggle-button']), aside[data-callout]:has(> [data-part='callout-emoji'])) {
+    @apply flex gap-(--ui-space-2) items-start;
+  }
+  :where([data-part='toggle-content'], [data-part='callout-text']) {
+    @apply flex-1 min-w-0;
+  }
+  :where(aside[data-callout]) {
+    @apply my-(--ui-space-2) mx-0 py-(--ui-space-2) px-(--ui-space-3) border border-solid border-(color:--ui-border) rounded-(--ui-radius);
+  }
+  :where([data-part='toggle-button'], [data-part='callout-emoji']) {
+    @apply flex-none w-[1.5em] h-[1.5em] p-0 border-0 rounded-(--ui-radius-sm) bg-transparent text-(color:--ui-muted) [font:inherit] leading-none cursor-pointer;
+  }
+  :where([data-part='toggle-button'])::before {
+    @apply content-['▸'] inline-block [transition:rotate_var(--ui-duration-normal)_var(--ui-ease-standard)];
+  }
+  :where([data-part='toggle-button'][aria-expanded='true'])::before {
+    @apply rotate-90;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     :where([data-part]),
