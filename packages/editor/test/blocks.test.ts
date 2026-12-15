@@ -109,3 +109,13 @@ test('the server renders and validates the same HTML; an unsafe image is refused
   expect(renderHTML('<p><img src="javascript:alert(1)"></p>', exts, { format: 'html' })).toBe('<p></p>')
   expect(validate({ type: 'doc', content: [{ type: 'heading', attrs: { level: 6 }, content: [] }] }, exts).ok).toBe(false) // a level not offered
 })
+
+test('active("heading", level) is that level only; active("heading") any', () => {
+  const ed = make('<h2>two</h2><p>text</p>')
+  ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, 2)))
+  expect(ed.active('heading', 2)).toBe(true)
+  expect(ed.active('heading', 1)).toBe(false)
+  expect(ed.active('heading')).toBe(true)
+  ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, 8)))
+  expect(ed.active('heading')).toBe(false)
+})

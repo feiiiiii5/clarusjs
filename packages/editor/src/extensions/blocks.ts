@@ -52,6 +52,11 @@ export function heading(options: { levels?: number[] } = {}): Extension {
       paragraph: (): Command => setBlockType(schema.nodes.paragraph!),
     }),
     keys: (schema) => Object.fromEntries(levels.map((level) => [`Mod-Alt-${level}`, setBlockType(schema.nodes.heading!, { level })])),
+    // active('heading', 2) is level 2 only (a toolbar's H1, H2, H3 each pressed for its own); active('heading') any
+    active: (schema) => ({
+      heading: ({ selection: { $from } }, level?: number) =>
+        $from.parent.type === schema.nodes.heading && (level === undefined || $from.parent.attrs.level === level),
+    }),
   })
   headings.set(key, ext)
   return ext
