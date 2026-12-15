@@ -3,16 +3,22 @@
 // read-only while pending, the value the original until accept (one undo step); reject restores the selection.
 import { afterEach, expect, test } from 'vitest'
 import { TextSelection } from 'prosemirror-state'
-import { createEditor } from '../src/core/editor.ts'
+import { createEditor, type Editor } from '../src/core/editor.ts'
 import { base } from '../src/extensions/base.ts'
 import { history } from '../src/extensions/history.ts'
 import { pendingChanges, propose } from '../src/extensions/pending-change.ts'
 
-afterEach(() => { document.body.innerHTML = '' })
+// each view destroyed: a live one's selection timer would fire after the DOM is gone (document is not defined)
+const editors: Editor[] = []
+afterEach(() => {
+  for (const ed of editors.splice(0)) ed.destroy()
+  document.body.innerHTML = ''
+})
 function make() {
   const el = document.createElement('div')
   document.body.append(el)
   const ed = createEditor({ element: el, extensions: [base, pendingChanges, history], format: 'html', value: '<p>The quick brown fox jumps</p>' })
+  editors.push(ed)
   ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, 5, 20))) // "quick brown fox"
   const parts = (p: string) => [...ed.view.dom.querySelectorAll(`[data-part="${p}"]`)].map((e) => e.textContent)
   const key = (k: string, mod = false) => ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: mod, bubbles: true, cancelable: true }))
