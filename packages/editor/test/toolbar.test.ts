@@ -64,3 +64,11 @@ test('review: tools that start disabled (as <editor-tool> renders them) get a Ta
   stops.push(toolbar(document.getElementById('bar')!, { editor: el }))
   expect([...document.querySelectorAll('#bar button')].map((b) => (b as HTMLButtonElement).tabIndex)).toEqual([0, -1])
 })
+
+test('#1141: while the editor is read-only every button is disabled, link too; editable again, they follow the selection', () => {
+  const { ed, button } = setup()
+  ed.editable.set(false)
+  expect(['bold', 'italic', 'codeBlock', 'link'].map((c) => button(c).disabled)).toEqual([true, true, true, true])
+  ed.editable.set(true)
+  expect(['bold', 'italic', 'codeBlock', 'link'].map((c) => button(c).disabled)).toEqual([false, false, false, false])
+})

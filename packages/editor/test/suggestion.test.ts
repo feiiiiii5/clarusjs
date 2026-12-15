@@ -244,3 +244,15 @@ test('#1144: a trigger with regular-expression characters ($, +) is matched lite
   await vi.advanceTimersByTimeAsync(200)
   expect(search).toHaveBeenCalledWith('ma', expect.any(AbortSignal))
 })
+
+test('#1141: a read-only editor closes its list and opens none', async () => {
+  const { ed, list } = setup()
+  type(ed, '@ma')
+  await vi.advanceTimersByTimeAsync(200)
+  expect(list.hidden).toBe(false)
+  ed.editable.set(false)
+  expect(list.hidden).toBe(true)
+  ed.view.dispatch(ed.view.state.tr.insertText('r')) // the app's own change, under a trigger
+  await vi.advanceTimersByTimeAsync(200)
+  expect(list.hidden).toBe(true)
+})

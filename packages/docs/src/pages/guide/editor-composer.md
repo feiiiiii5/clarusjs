@@ -115,6 +115,8 @@ editor.run('bold')
 
 `createEditor()` returns `value` (a signal: set it to replace the document), `length`, `state` (the ProseMirror state after every change, for toolbars), `run(name, ...args)`, `can()`, `active()`, `send()`, `clear()`, `focus()` and `destroy()`.
 
+`editable` is a signal too. `editor.editable.set(false)` makes the field read-only (`contenteditable="false"` and `aria-readonly`), for instance while an AI rewrite streams in until it's accepted. Commands don't run, toolbar buttons disable and suggestion lists close. Transactions the app dispatches itself still apply. `editable.set(true)` turns editing back on.
+
 Without `onSend` the editor has no send, as for a document rather than a composer: Enter is a new line, Ctrl/⌘+Enter is left to an extension or a plugin to bind, and `send()` returns `false`. `value` is already the new document when a plugin view's `update()` runs.
 
 ## Extensions

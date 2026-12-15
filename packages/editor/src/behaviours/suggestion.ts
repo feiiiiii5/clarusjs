@@ -45,7 +45,7 @@ let uid = 0
 export function suggestion(list: HTMLElement, options: SuggestionOptions): () => void {
   const ed = editorOf(options.editor)
   if (!ed) throw new Error('@clarusjs/editor: suggestion() needs the element the editor behaviour runs on')
-  const { view } = ed
+  const { view, editable } = ed
   const char = options.char
   const min = options.minLength ?? (char === ':' ? 2 : 0)
   const esc = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
@@ -143,7 +143,7 @@ export function suggestion(list: HTMLElement, options: SuggestionOptions): () =>
     return { from: $from.pos - m[1]!.length - char.length, to: $from.pos, query: m[1]! } // the whole trigger (#1230)
   }
   function update(state: EditorState) {
-    const m = match(state)
+    const m = editable.get() ? match(state) : null // read-only: no list
     if (!m) dismissed = -1
     if (!m || m.from === dismissed) return void (range && close())
     const moved = range?.from !== m.from
