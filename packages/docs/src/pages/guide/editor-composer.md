@@ -130,6 +130,21 @@ const highlight = defineExtension({
 })
 ```
 
+### Moving blocks
+
+`moveBlocks()` moves the top-level block with the caret up or down. It works by command (`moveBlockUp`, `moveBlockDown`) or by key (Alt+Shift+↑/↓). Each move is one undo step, and the caret stays where it was in the block.
+
+With `handle: true`, a button (`data-part="block-handle"`, labelled "Move block") sits beside the block under the pointer, or beside the caret's block when the button has focus.
+
+- **Drag** the handle to move its block, through ProseMirror's own drag and drop.
+- **Click** it, or press Enter on it, to call `onHandle(pos, view)`, for a block menu of your own.
+
+```ts
+import { moveBlocks } from '@clarusjs/editor'
+
+editor(el, { extensions: [...richTextExtensions(), moveBlocks({ handle: true, onHandle: openBlockMenu })], format: 'json' })
+```
+
 ### An extension, live
 
 Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.
