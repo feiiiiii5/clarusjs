@@ -39,6 +39,7 @@ The editor comes as small parts you put together, each its own island. Use them 
 
 - **`<editor-field>`** is the editor. Enter sends: `(send)` gets the value, then it clears (a send cancelled with `$info.cancel()` keeps the text). **Shift+Enter** is a new line. In a code block Enter is a new line and **Ctrl/⌘+Enter** sends; with `[enterSends]="false"` Enter is always a new line. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block. Files pasted or dropped go to `(files)` as `File`s, never into the text. `[codeBlocks]` and `[mentions]` turn those off.
 - The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`; a command's arguments as `[args]="[2]"`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`).
+- The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`). For an icon of your own, put it inside: `<editor-files icon="">` drops the 📎, and `<editor-send iconOnly>` drops the text. Either way, `label` still names the button.
 - The parts are headless: `@clarusjs/ui` styles them by `data-part`, and a class on a part's tag lands on its top-level element (on the field, its box). Their [page on ui.clarusjs.com](https://ui.clarusjs.com/components/editor) has the API; the [chat composer](https://ui.clarusjs.com/blocks/chat-composer) and [comment box](https://ui.clarusjs.com/blocks/comment-box) there are whole examples to copy.
 
 ## Loading
@@ -110,7 +111,7 @@ pick: (item, range, e) => e.view.dispatch(e.view.state.tr.insertText(item.char, 
 
 ## Limits
 
-`[maxLength]` shows a count and disables Send past it. Length is counted in graphemes, as people count: a family emoji is one, and a mention counts as its label. The server counts the same way.
+`[maxLength]` shows a count and disables Send past it. Send is disabled while the field is blank too, or whenever `send()` wouldn't send (the editor's `sendable`). While a reply streams, `[busy]="streaming"` turns it into Stop: the same button, so focus stays on it, and it emits `(stop)`, as does Esc in the field. Length is counted in graphemes, as people count: a family emoji is one, and a mention counts as its label. The server counts the same way.
 
 ## On the server
 
@@ -152,6 +153,13 @@ editor.run('bold')
 - **`view`** and **`schema`**: the ProseMirror view and schema, for what the rest doesn't cover.
 
 `editable` is a signal too. `editor.editable.set(false)` makes the field read-only (`contenteditable="false"` and `aria-readonly`), for instance while an AI rewrite streams in until it's accepted. Commands don't run, toolbar buttons disable and suggestion lists close. Transactions the app dispatches itself still apply. `editable.set(true)` turns editing back on.
+
+`canSend` decides whether Enter, Ctrl/⌘+Enter and `send()` send. It gets `{ doc, blank, over, editor }`, and by default it allows a document that isn't blank and is within the limit. A composer with attachments can send them with no text:
+
+```ts
+const editor = createEditor({ element, extensions: composerExtensions(), format: 'json', onSend: post,
+  canSend: ({ blank, over }) => !over && (!blank || files.length > 0) })
+```
 
 Without `onSend` the editor has no send, as for a document rather than a composer: Enter is a new line, Ctrl/⌘+Enter is left to an extension or a plugin to bind, and `send()` returns `false`. `value` is already the new document when a plugin view's `update()` runs.
 
