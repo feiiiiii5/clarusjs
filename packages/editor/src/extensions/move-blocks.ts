@@ -32,7 +32,9 @@ function blockAt(view: EditorView, target: EventTarget | null): number {
   view.state.doc.forEach((_, offset) => { if (found < 0 && view.nodeDOM(offset) === el) found = offset })
   return found
 }
-const caretBlock = (state: EditorState) => (state.selection.$from.depth ? state.selection.$from.before(1) : -1)
+// the top-level block with the caret, or the one selected whole (as after a move or a drag)
+const caretBlock = ({ selection }: EditorState) =>
+  selection.$from.depth ? selection.$from.before(1) : selection instanceof NodeSelection ? selection.from : -1
 
 /**
  * Moves blocks: commands `moveBlockUp` and `moveBlockDown` (Alt+Shift+↑/↓) move the top-level block with the caret,
@@ -62,8 +64,11 @@ export function moveBlocks(options: { handle?: boolean; onHandle?: (pos: number,
         const pos = () => (handle.dataset.pos === undefined ? -1 : Number(handle.dataset.pos))
         const hover = (e: MouseEvent) => { const at = blockAt(view, e.target); if (at >= 0) show(at) }
         view.dom.addEventListener('mousemove', hover)
-        handle.addEventListener('focus', () => show(caretBlock(view.state)))
-        handle.addEventListener('click', () => { if (pos() >= 0) options.onHandle?.(pos(), view) })
+        // focused by Tab it goes beside the caret's block; a pointer's click focuses it too, but means the block it's beside
+        let pointing = false
+        handle.addEventListener('pointerdown', () => { pointing = true })
+        handle.addEventListener('focus', () => { if (!pointing) show(caretBlock(view.state)); pointing = false })
+        handle.addEventListener('click', () => { pointing = false; if (pos() >= 0) options.onHandle?.(pos(), view) })
         handle.addEventListener('dragstart', (e) => {
           const at = pos()
           if (at < 0) return e.preventDefault()
