@@ -62,6 +62,8 @@ export type Editor = {
   /** Adds a ProseMirror plugin, before the editor's own (its keys come first); returns how to remove it. */
   addPlugin(spec: PluginSpec<any>): () => void
   focus(): void
+  /** Selects text from `from` to `to` (a caret at `from` without it), kept inside the document, and focuses. */
+  select(from: number, to?: number): void
   clear(): void
   /** Sends unless empty or over the limit: calls `onSend`, clears (unless it returned false), and returns true. */
   send(): boolean
@@ -261,6 +263,12 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
       }
     },
     focus: () => view.focus(),
+    select: (from, to = from) => {
+      const size = view.state.doc.content.size
+      const at = (n: number) => Math.max(0, Math.min(n, size))
+      view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(at(from)), view.state.doc.resolve(at(to)))))
+      view.focus()
+    },
     clear,
     send,
     destroy() { stop(); view.destroy() },

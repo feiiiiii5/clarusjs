@@ -3,9 +3,8 @@
 // one tab stop, with the arrow keys between its buttons (ui-primitives' rovingFocus).
 import { rovingFocus } from '@clarusjs/ui-primitives/roving-focus.js'
 import { effect } from 'clarusjs/runtime'
-import { TextSelection } from 'prosemirror-state'
 import { editorOf } from '../core/registry.ts'
-import { linkRange } from '../extensions/link.ts'
+import { linkRange } from '../core/link-range.ts'
 
 /**
  * What `onLink` gets when the link button or Mod-k asks for an address: the link at the caret (its href and whole
@@ -70,11 +69,7 @@ export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (r
     const at = linkRange(ed.view.state, from)
     const inLink = at && at.from <= from && to <= at.to
     const range = empty && at ? at : { from, to }
-    const select = () => {
-      const size = ed.view.state.doc.content.size
-      ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, Math.min(range.from, size), Math.min(range.to, size))))
-      ed.focus()
-    }
+    const select = () => ed.select(range.from, range.to)
     options.onLink({
       href: inLink ? at.href : '', from: range.from, to: range.to, button,
       apply: (href) => (select(), ed.run('link', href.trim())),

@@ -323,3 +323,14 @@ test('#1140: active() asks an extension first (with arguments), looks at ancesto
   expect(plain.active('heading', { level: 2 })).toBe(true)
   expect(plain.active('heading', { level: 1 })).toBe(false)
 })
+
+test('select(from, to) selects text (kept inside the document) and focuses', async () => {
+  const el = document.createElement('div')
+  document.body.append(el)
+  const ed = createEditor({ element: el, extensions: composerExtensions(), format: 'html', value: '<p>hello</p>' })
+  ed.select(2, 4)
+  expect([ed.view.state.selection.from, ed.view.state.selection.to]).toEqual([2, 4])
+  ed.select(99)
+  expect(ed.view.state.selection.empty && ed.view.state.selection.from).toBe(6)
+  expect(document.activeElement).toBe(ed.view.dom)
+})
