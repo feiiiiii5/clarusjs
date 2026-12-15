@@ -58,7 +58,7 @@ export type Editor = {
   run(name: string, ...args: unknown[]): boolean
   can(name: string, ...args: unknown[]): boolean
   /** Whether a mark or block is active at the selection, by command name (`bold`) or mark or node name (`strong`). */
-  active(name: string): boolean
+  active(name: string, ...args: unknown[]): boolean
   /** Adds a ProseMirror plugin, before the editor's own (its keys come first); returns how to remove it. */
   addPlugin(spec: PluginSpec<any>): () => void
   focus(): void
@@ -91,6 +91,7 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
   const schema = buildSchema(extensions)
   // no prototype: run('toString') is no command
   const commands: Record<string, (...args: any[]) => Command> = Object.assign(Object.create(null), ...extensions.map((e) => e.commands?.(schema) ?? {}))
+  const actives: Record<string, (state: EditorState, ...args: any[]) => boolean> = Object.assign(Object.create(null), ...extensions.map((e) => e.active?.(schema) ?? {}))
 
   const parse = (value: string | object | undefined): Node => {
     if (value === undefined || value === '') return schema.topNodeType.createAndFill()!
@@ -231,12 +232,23 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     schema,
     run: (name, ...args) => command(name, args)?.(view.state, view.dispatch, view) ?? false,
     can: (name, ...args) => command(name, args)?.(view.state) ?? false,
-    active(name) {
-      const n = ALIASES[name] ?? name
+    active(name, ...args) {
+      // an extension's own state first (#1140)
+      if (actives[name]) return actives[name]!(view.state, ...args)
+      // a command's name (bold, bulletList) or a type's (strong, bullet_list)
+      const n = ALIASES[name] ?? (schema.marks[name] || schema.nodes[name] ? name : name.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()))
       const { $from, from, to, empty } = view.state.selection
       const mark = schema.marks[n]
       if (mark) return empty ? !!mark.isInSet(view.state.storedMarks ?? $from.marks()) : view.state.doc.rangeHasMark(from, to, mark)
-      return schema.nodes[n] ? $from.parent.type === schema.nodes[n] : false
+      const type = schema.nodes[n]
+      if (!type) return false
+      // a node around the selection, at any depth (a list around a list item's paragraph), with the attributes asked
+      const attrs = args[0] && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : {}
+      for (let d = $from.depth; d >= 0; d--) {
+        const node = $from.node(d)
+        if (node.type === type && Object.entries(attrs).every(([k, v]) => node.attrs[k] === v)) return true
+      }
+      return false
     },
     addPlugin(spec) {
       const plugin = new Plugin(spec)

@@ -2,7 +2,7 @@
 // schema and behaviour; the same list renders and validates on the server.
 import type { InputRule } from 'prosemirror-inputrules'
 import type { DOMOutputSpec, MarkSpec as PMMarkSpec, Mark, Node, NodeSpec as PMNodeSpec, Schema } from 'prosemirror-model'
-import type { Command, Plugin } from 'prosemirror-state'
+import type { Command, EditorState, Plugin } from 'prosemirror-state'
 
 /**
  * A node type: ProseMirror's NodeSpec, with `render` (a DOM-free description of its HTML, used in the browser and to
@@ -32,6 +32,11 @@ export type Extension = {
   keys?: (schema: Schema) => Record<string, Command>
   inputRules?: (schema: Schema) => InputRule[]
   plugins?: (schema: Schema) => Plugin[]
+  /**
+   * States by name, for `editor.active(name, ...args)` and a toolbar's aria-pressed: asked before the built-in check
+   * (a mark at the selection, or a node around it). `heading: (state, level) => …` answers `active('heading', 2)`.
+   */
+  active?: (schema: Schema) => Record<string, (state: EditorState, ...args: any[]) => boolean>
   requires?: string[]
   conflicts?: string[]
 }

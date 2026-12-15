@@ -119,7 +119,7 @@ Without `onSend` the editor has no send, as for a document rather than a compose
 
 ## Extensions
 
-An extension is a plain object: the nodes and marks it adds, its commands by name, keys, input rules and ProseMirror plugins, and the extensions it `requires` or `conflicts` with. A node's or mark's `render` describes its HTML without a DOM, so the server renders with the same specs.
+An extension is a plain object: the nodes and marks it adds, its commands by name, keys, input rules and ProseMirror plugins, and the extensions it `requires` or `conflicts` with. Its `active` states answer `editor.active(name, ...args)`, which also sets a toolbar button's `aria-pressed`: `active: () => ({ heading: (state, level) => … })` answers `active('heading', 2)`. Without one, `active()` checks for a mark at the selection, or a node anywhere around it, by its type's name or a command-style name (`bulletList` is true inside a list item). An object argument checks that node's attributes: `active('heading', { level: 2 })`. A node's or mark's `render` describes its HTML without a DOM, so the server renders with the same specs.
 
 ```ts
 import { defineExtension } from '@clarusjs/editor'
