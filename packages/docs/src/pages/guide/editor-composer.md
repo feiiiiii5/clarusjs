@@ -323,6 +323,7 @@ The parts are made of behaviours, each `(element, options) → dispose` for `[us
   - It shows only while the editor, or the bubble, has focus, so a link field inside keeps it open.
   - Escape hides it until the selection changes, and it stays hidden while the pointer drags a selection.
   - A press on a button inside keeps the editor's selection; one on a field inside takes focus.
+- **`suggestion`'s options:** an item's `hint` shows as `data-part="suggestion-hint"`. Items in a row with the same `group` come under a heading (`data-part="suggestion-group"`, `role="presentation"`), which the arrow keys pass by. `render(item, li)` fills an option your own way (an avatar, an icon, a description). The behaviour keeps the option's id, role and `aria-selected`, so the combobox stays the same.
 - **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop.
 - **`suggestion`** opens a list for a trigger character, with your `search` and `pick`.
 - **`content`** shows a value as the editor shows it (a sent message, a stored comment), through the schema.

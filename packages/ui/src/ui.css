@@ -2298,6 +2298,17 @@
     border-radius: var(--ui-radius-sm);
     cursor: pointer;
   }
+  :where([data-part='suggestion-hint']) {
+    display: block;
+    color: var(--ui-muted);
+    font-size: var(--ui-text-xs);
+  }
+  :where([data-part='suggestion-group']) {
+    padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-1);
+    color: var(--ui-muted);
+    font-size: var(--ui-text-xs);
+    font-weight: var(--ui-weight-semibold);
+  }
   :where([data-part='suggestion'][aria-selected='true']) {
     background: var(--ui-accent-soft);
     color: var(--ui-accent-soft-fg);

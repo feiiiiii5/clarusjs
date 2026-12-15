@@ -149,6 +149,12 @@
   :where([data-part='suggestion']) {
     @apply py-(--ui-space-1) px-(--ui-space-2) rounded-(--ui-radius-sm) cursor-pointer;
   }
+  :where([data-part='suggestion-hint']) {
+    @apply block text-(color:--ui-muted) text-(length:--ui-text-xs);
+  }
+  :where([data-part='suggestion-group']) {
+    @apply pt-(--ui-space-2) px-(--ui-space-2) pb-(--ui-space-1) text-(color:--ui-muted) text-(length:--ui-text-xs) font-(--ui-weight-semibold);
+  }
   :where([data-part='suggestion'][aria-selected='true']) {
     @apply bg-(color:--ui-accent-soft) text-(color:--ui-accent-soft-fg) forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:**:text-inherit;
   }
