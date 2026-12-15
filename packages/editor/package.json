@@ -30,7 +30,8 @@
     "./suggestion": "./src/behaviours/suggestion.ts",
     "./content": "./src/behaviours/content.ts",
     "./editor": "./src/behaviours/editor.ts",
-    "./extensions": "./src/extensions/composer.ts"
+    "./extensions": "./src/extensions/composer.ts",
+    "./pm": "./src/pm.ts"
   },
   "clarusjs": {
     "components": "./src/components",
@@ -81,6 +82,10 @@
       "./extensions": {
         "types": "./dist/extensions/composer.d.ts",
         "default": "./dist/extensions/composer.js"
+      },
+      "./pm": {
+        "types": "./dist/pm.d.ts",
+        "default": "./dist/pm.js"
       }
     }
   },

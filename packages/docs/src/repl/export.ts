@@ -33,8 +33,10 @@ function editorDeps(app: string): Record<string, string> {
   // reaches package.json (a made-up `prosemirror-…` would be installed from npm by whoever runs it).
   for (const [, name] of app.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
     if (!EDITOR_MODULES.includes(name!)) continue
-    const version = name === '@clarusjs/editor' ? '^' + editor.version : pm[name!]
-    if (version) deps[name!] = version
+    // @clarusjs/editor/pm (ProseMirror, re-exported) comes with the editor
+    const dep = name === '@clarusjs/editor/pm' ? '@clarusjs/editor' : name!
+    const version = dep === '@clarusjs/editor' ? '^' + editor.version : pm[dep]
+    if (version) deps[dep] = version
   }
   return deps
 }

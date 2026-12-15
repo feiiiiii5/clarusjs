@@ -130,6 +130,12 @@ const highlight = defineExtension({
 })
 ```
 
+ProseMirror itself (`Plugin`, `PluginKey`, `Decoration`, `DecorationSet`, `NodeSelection`, `Fragment`, `toggleMark`, `InputRule`, `keymap` and the rest of `prosemirror-model`, `-state`, `-view`, `-transform`, `-commands`, `-inputrules`, `-keymap` and `-history`) comes from **`@clarusjs/editor/pm`**: the same copies the editor runs on, so there's nothing else to install. A `prosemirror-*` package of your own at another version is a second copy, and ProseMirror's identity checks fail between the two.
+
+```ts
+import { Plugin, Decoration, DecorationSet } from '@clarusjs/editor/pm'
+```
+
 ### An extension, live
 
 Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.
@@ -138,8 +144,7 @@ Here an extension adds a highlight mark: its command (for the toolbar's button),
 <script>
   import { effect } from 'clarusjs/runtime'
   import { composerExtensions, defineExtension, editor, editorOf, toolbar } from '@clarusjs/editor'
-  import { toggleMark } from 'prosemirror-commands'
-  import { InputRule } from 'prosemirror-inputrules'
+  import { InputRule, toggleMark } from '@clarusjs/editor/pm'
 
   // An extension: a mark, the command that toggles it, a key, and an input rule (==text== as you type).
   const highlight = defineExtension({
