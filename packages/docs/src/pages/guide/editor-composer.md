@@ -159,6 +159,35 @@ editor(el, { extensions: richTextExtensions({ headingLevels: [2, 3] }), format: 
 const result = validate(body, richTextExtensions({ headingLevels: [2, 3] }))
 ```
 
+### Chips
+
+`chip()` makes an inline token with attributes, as `mention` is for `@`: a `{{variable}}` in a prompt template, or a `#tag`. Each chip is an extension of its own, in no default list. A chip brings:
+
+- its node;
+- an insert command, `editor.run(name, attrs, range?)`, which is what a suggestion's pick calls, with a space after the chip;
+- Backspace removing the chip whole;
+- with `match`, an input rule that turns text typed in full into a chip.
+
+```ts
+import { chip } from '@clarusjs/editor'
+
+const variable = chip({
+  name: 'variable',
+  attrs: { name: {} },
+  render: (a) => ['span', { 'data-var': a.name }, a.name],
+  text: (a) => `{{${a.name}}}`,
+  match: /\{\{(?<name>\w+)\}\}$/, // typed in full; the named groups are its attributes
+})
+const tag = chip({ name: 'tag', attrs: { id: {}, label: {} }, text: (a) => '#' + a.label })
+
+suggestion(list, { editor: el, char: '#', search, pick: (item, range, ed) => ed.run('tag', { id: item.id, label: item.label }, range) })
+```
+
+- **`text`** is the chip's text, for `plainText()` and `leafText`.
+- **Parsing:** the parse rule comes from `render`, which has to keep each attribute in an HTML attribute; otherwise pass `parseDOM`. Without a `render`, the chip renders `<span data-chip="tag" data-id="…" data-label="…">#label</span>`.
+- **On the server,** `validate()` and `renderHTML()` take a chip like any node, and so does `toMarkdown()`. The chip's Markdown is its text, or its own `markdown(attrs, out)`; escape attribute values there with `out.escape`.
+- **Plain text:** pass the extensions as `plainText(value, 'json', extensions)` to get a chip's text from a JSON value.
+
 ### Markdown
 
 `toMarkdown(value, extensions)`, from `@clarusjs/editor/markdown`, writes a document as Markdown: for a preview, an export, or a prompt sent to a model. It takes a JSON value (or its string) or a ProseMirror node, and needs no DOM, so it runs on the server too. Validate a posted value first and pass the checked document.
