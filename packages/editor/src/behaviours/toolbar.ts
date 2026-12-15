@@ -3,11 +3,34 @@
 // one tab stop, with the arrow keys between its buttons (ui-primitives' rovingFocus).
 import { rovingFocus } from '@clarusjs/ui-primitives/roving-focus.js'
 import { effect } from 'clarusjs/runtime'
+import { TextSelection } from 'prosemirror-state'
 import { editorOf } from '../core/registry.ts'
+import { linkRange } from '../extensions/link.ts'
 
 /**
- * A toolbar for the editor on `options.editor`; returns the dispose. The `link` button asks for an address, or
- * unlinks when a link is selected.
+ * What `onLink` gets when the link button or Mod-k asks for an address: the link at the caret (its href and whole
+ * range), or the selection with href ''. Its range is kept while your own field has focus: `apply`, `remove` and
+ * `cancel` select it again, act, and give the editor its focus back.
+ * @see https://clarusjs.com/guide/editor-composer#behaviours
+ */
+export type LinkRequest = {
+  href: string
+  from: number
+  to: number
+  /** The link button pressed; null for Mod-k. */
+  button: HTMLElement | null
+  /** Links the range to `href`, or gives an existing link a new one; false for an unsafe URL or an empty range. */
+  apply(href: string): boolean
+  /** Unlinks the range. */
+  remove(): void
+  /** Selects the range again, unchanged. */
+  cancel(): void
+}
+
+/**
+ * A toolbar for the editor on `options.editor`; returns the dispose. The `link` button, and Mod-k when there is one,
+ * calls `options.onLink` for your own address field; without it, the browser's prompt asks, or a selected link is
+ * unlinked.
  * @example
  * <div aria-label="Formatting" [use]="(el) => toolbar(el, { editor: field })">
  *   <button type="button" data-command="bold" aria-label="Bold">B</button>
@@ -15,7 +38,7 @@ import { editorOf } from '../core/registry.ts'
  * </div>
  * @see https://clarusjs.com/guide/editor-composer#behaviours
  */
-export function toolbar(el: HTMLElement, options: { editor: Element }): () => void {
+export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (request: LinkRequest) => void }): () => void {
   const ed = editorOf(options.editor)
   if (!ed) throw new Error('@clarusjs/editor: toolbar() needs the element the editor behaviour runs on')
   if (!el.hasAttribute('role')) el.setAttribute('role', 'toolbar')
@@ -32,23 +55,49 @@ export function toolbar(el: HTMLElement, options: { editor: Element }): () => vo
     }
   }
 
+  const askLink = (button: HTMLElement | null) => {
+    if (!options.onLink) {
+      // ponytail: the browser's prompt, when the app brings no field of its own
+      if (ed.active('link')) ed.run('unlink')
+      else {
+        const href = prompt('Link address')
+        if (href) ed.run('link', href.trim())
+      }
+      ed.focus()
+      return
+    }
+    const { from, to, empty } = ed.view.state.selection
+    const at = linkRange(ed.view.state, from)
+    const inLink = at && at.from <= from && to <= at.to
+    const range = empty && at ? at : { from, to }
+    const select = () => {
+      const size = ed.view.state.doc.content.size
+      ed.view.dispatch(ed.view.state.tr.setSelection(TextSelection.create(ed.view.state.doc, Math.min(range.from, size), Math.min(range.to, size))))
+      ed.focus()
+    }
+    options.onLink({
+      href: inLink ? at.href : '', from: range.from, to: range.to, button,
+      apply: (href) => (select(), ed.run('link', href.trim())),
+      remove: () => { select(); ed.run('unlink') },
+      cancel: select,
+    })
+  }
+  const modK = (e: KeyboardEvent) => {
+    if (e.key !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !el.querySelector('button[data-command="link"]')) return
+    e.preventDefault()
+    askLink(null)
+  }
+  ed.view.dom.addEventListener('keydown', modK)
+
   // keep the editor's selection (and focus) while a button is pressed
   const down = (e: MouseEvent) => { if ((e.target as Element).closest('button[data-command]')) e.preventDefault() }
   const click = (e: MouseEvent) => {
     const button = (e.target as Element).closest<HTMLButtonElement>('button[data-command]')
     if (!button || !el.contains(button)) return
     const command = button.dataset.command!
-    if (command === 'link') {
-      // ponytail: the browser's prompt; a popover with an address field later
-      if (ed.active('link')) ed.run('unlink')
-      else {
-        const href = prompt('Link address')
-        if (href) ed.run('link', href.trim())
-      }
-    } else {
-      const args = argsOf(button)
-      if (args) ed.run(command, ...args)
-    }
+    if (command === 'link') return askLink(button)
+    const args = argsOf(button)
+    if (args) ed.run(command, ...args)
     ed.focus()
   }
   el.addEventListener('mousedown', down)
@@ -75,5 +124,6 @@ export function toolbar(el: HTMLElement, options: { editor: Element }): () => vo
     stopRoving()
     el.removeEventListener('mousedown', down)
     el.removeEventListener('click', click)
+    ed.view.dom.removeEventListener('keydown', modK)
   }
 }
