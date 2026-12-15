@@ -693,18 +693,21 @@ test.describe('/repl', () => {
   test('an embed on another site\'s page waits for Run, as a link\'s code does', async ({ page, baseURL }) => {
     const { deflateRawSync } = await import('node:zlib')
     const hash = deflateRawSync('<p id="ran">ran</p>\n').toString('base64url')
-    // The page from 127.0.0.1, the embed from localhost: another origin, as a blog's would be.
-    await page.goto(baseURL!.replace('localhost', '127.0.0.1') + '/')
-    await page.evaluate((src) => {
-      const frame = Object.assign(document.createElement('iframe'), { src, title: 'Playground' })
-      frame.style.cssText = 'width: 1100px; height: 600px'
-      document.body.prepend(frame)
-    }, `${baseURL}/repl/embed#${hash}`)
+    // A page on another origin (another port), as a blog's would be, with the embed from the site.
+    const { createServer } = await import('node:http')
+    const blog = createServer((_, res) => {
+      res.setHeader('content-type', 'text/html')
+      res.end(`<iframe src="${baseURL}/repl/embed#${hash}" title="Playground" style="width:1100px;height:600px"></iframe>`)
+    })
+    await new Promise<void>((done) => blog.listen(0, 'localhost', done))
+    const { port } = blog.address() as import('node:net').AddressInfo
+    await page.goto(`http://localhost:${port}/`)
     const embed = page.frameLocator('iframe[title="Playground"]')
     await expect(embed.locator('.repl[data-ready]')).toBeAttached()
     await expect(embed.getByRole('button', { name: 'Run the shared code' })).toBeVisible()
     await embed.getByRole('button', { name: 'Run the shared code' }).click()
     await expect(embed.frameLocator('#repl-preview iframe:not([hidden])').locator('#ran')).toHaveText('ran')
+    blog.close()
   })
 
   test('#1390: the embed page is kept out of search engines', async ({ page }) => {
