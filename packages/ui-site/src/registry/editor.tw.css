@@ -68,6 +68,7 @@
   }
   :where([data-part='ghost']) {
     @apply text-(color:--ui-muted) pointer-events-none;
+  }
   :where([data-part='diff-delete']) {
     @apply bg-[color-mix(in_oklab,var(--ui-danger)_15%,transparent)] line-through;
   }

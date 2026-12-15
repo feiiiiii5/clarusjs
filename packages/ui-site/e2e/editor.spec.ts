@@ -109,6 +109,7 @@ test('editor page: at 1280px every tool shows; at 360px the rest are in More, no
   await menu.getByRole('menuitemcheckbox', { name: 'Code block' }).click()
   await expect(menu).toBeHidden()
   await expect(demo.locator('[contenteditable=true] pre')).toHaveText('Some notes')
+})
 test('editor page at 390px: selecting text shows the bubble above it, inside the window; its tools run; Escape hides it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/components/editor')
@@ -129,6 +130,7 @@ test('editor page at 390px: selecting text shows the bubble above it, inside the
   await expect(bubble).toBeHidden()
   await page.keyboard.press('End')
   await expect(bubble).toBeHidden()
+})
 test('#1415: a space typed after a mark is an ordinary space, not a no-break one', async ({ page }) => {
   const { field, editable } = await chat(page)
   await field.click()
