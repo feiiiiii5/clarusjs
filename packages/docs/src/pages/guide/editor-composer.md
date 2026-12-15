@@ -203,6 +203,10 @@ The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `co
 The parts are made of behaviours, each `(element, options) → dispose` for `[use]`, so you can build your own:
 
 - **`editor`** makes an editor inside the element; `editorOf(element)` finds it again.
+- **`bubble`** floats an element above the selection (below when there's no room), for formatting on selection: `bubble(el, { editor, show })`, or the `<editor-bubble field>` part around a toolbar. `show(state)` decides when it shows; by default that's whenever the selection isn't empty.
+  - It shows only while the editor, or the bubble, has focus, so a link field inside keeps it open.
+  - Escape hides it until the selection changes, and it stays hidden while the pointer drags a selection.
+  - A press on a button inside keeps the editor's selection; one on a field inside takes focus.
 - **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop.
 - **`suggestion`** opens a list for a trigger character, with your `search` and `pick`.
 - **`content`** shows a value as the editor shows it (a sent message, a stored comment), through the schema.

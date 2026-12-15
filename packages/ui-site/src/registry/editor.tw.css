@@ -88,6 +88,12 @@
   :where([data-part='files'][hidden]) {
     @apply hidden;
   }
+  :where([data-part='bubble']) {
+    @apply z-(--ui-z-overlay) flex gap-(--ui-space-1) p-(--ui-space-1) border border-solid border-(color:--ui-border) rounded-(--ui-radius) bg-(color:--ui-popover) text-(color:--ui-popover-fg) shadow-(--ui-shadow);
+  }
+  :where([data-part='bubble'][hidden]) {
+    @apply hidden;
+  }
   :where([data-part='count']) {
     @apply text-(color:--ui-muted) text-(length:--ui-text-sm) [font-variant-numeric:tabular-nums];
   }

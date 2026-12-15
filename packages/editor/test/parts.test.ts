@@ -12,7 +12,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 const href = (path: string) => pathToFileURL(path).href
 const src = (path: string) => href(resolve(import.meta.dirname, '../src', path))
 const SUBPATHS: Record<string, string> = {
-  '@clarusjs/editor': 'index.ts', '@clarusjs/editor/registry': 'core/registry.ts', '@clarusjs/editor/toolbar': 'behaviours/toolbar.ts',
+  '@clarusjs/editor': 'index.ts', '@clarusjs/editor/registry': 'core/registry.ts', '@clarusjs/editor/toolbar': 'behaviours/toolbar.ts', '@clarusjs/editor/bubble': 'behaviours/bubble.ts',
   '@clarusjs/editor/suggestion': 'behaviours/suggestion.ts', '@clarusjs/editor/plain-text': 'core/plain-text.ts', '@clarusjs/editor/editor': 'behaviours/editor.ts', '@clarusjs/editor/extensions': 'extensions/composer.ts',
 }
 // clarusjs's own imports stay bare: one copy of its runtime (its signals) for every part and the editor.
@@ -83,6 +83,8 @@ test('the field from the server: a labelled textarea with the value as its text,
   const html = await render('field', { id: 'c', name: 'msg', label: 'Reply', placeholder: 'Reply…', format: 'html', value: '<p>Hi &amp; <b>bye</b></p>' })
   expect(html).toMatch(/<textarea id="c" data-part="editor" name="msg" placeholder="Reply…" aria-label="Reply" rows="3"[^>]*>\nHi &amp; bye<\/textarea>/)
   expect(html).toMatch(/<input type="hidden" name="msg-format"[^>]* value="text"/)
+  // #1151: the bubble is hidden from the server on, its content inside
+  expect(await render('bubble', { field: 'msg' }, { default: '<i>tools</i>' })).toMatch(/<div data-part="bubble" hidden[^>]*>(<!--[^>]*-->)*<i>tools<\/i>/)
   // the tools start disabled: nothing to run until the field's editor does
   expect(await render('tool', { command: 'bold', label: 'Bold' }, { default: 'B' })).toMatch(/<button type="button" data-part="tool" data-command="bold" aria-label="Bold" aria-pressed="false" disabled[^>]*>B<\/button>/)
 })
