@@ -5,6 +5,7 @@ import { rovingFocus } from '@clarusjs/ui-primitives/roving-focus.js'
 import { effect } from 'clarusjs/runtime'
 import { editorOf } from '../core/registry.ts'
 import { linkRange } from '../core/link-range.ts'
+import { overflow, TOOLS } from './overflow.ts'
 
 /**
  * What `onLink` gets when the link button or Mod-k asks for an address: the link at the caret (its href and whole
@@ -29,7 +30,8 @@ export type LinkRequest = {
 /**
  * A toolbar for the editor on `options.editor`; returns the dispose. The `link` button, and Mod-k when there is one,
  * calls `options.onLink` for your own address field; without it, the browser's prompt asks, or a selected link is
- * unlinked.
+ * unlinked. With `overflow`, the buttons past its width hide, last first, into a More menu (`data-part="tool-more"`
+ * and `"tool-menu"`) that runs the same commands with the same state.
  * @example
  * <div aria-label="Formatting" [use]="(el) => toolbar(el, { editor: field })">
  *   <button type="button" data-command="bold" aria-label="Bold">B</button>
@@ -37,12 +39,13 @@ export type LinkRequest = {
  * </div>
  * @see https://clarusjs.com/guide/editor-composer#behaviours
  */
-export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (request: LinkRequest) => void }): () => void {
+export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (request: LinkRequest) => void; overflow?: { label?: string } }): () => void {
   const ed = editorOf(options.editor)
   if (!ed) throw new Error('@clarusjs/editor: toolbar() needs the element the editor behaviour runs on')
   if (!el.hasAttribute('role')) el.setAttribute('role', 'toolbar')
-  const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button[data-command]')]
-  const stopRoving = rovingFocus(el, { orientation: 'horizontal' })
+  // the toolbar's own buttons that show (an overflow menu's items are the menu's)
+  const buttons = () => [...el.querySelectorAll<HTMLButtonElement>(`${TOOLS}:not([hidden])`)]
+  const stopRoving = rovingFocus(el, { orientation: 'horizontal', items: 'button:not([hidden]):not([role])' })
   /** A button's arguments: data-args as JSON (one value, or an array of them); null when it isn't JSON. */
   const argsOf = (b: HTMLElement): unknown[] | null => {
     if (b.dataset.args === undefined) return []
@@ -98,12 +101,11 @@ export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (r
   el.addEventListener('mousedown', down)
   el.addEventListener('click', click)
 
-  const stop = effect(() => {
-    ed.state.get()
-    for (const b of buttons()) {
+  const sync = () => {
+    for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-command]')) {
       const command = b.dataset.command!
       const args = argsOf(b)
-      b.setAttribute('aria-pressed', String(!!args && ed.active(command, ...args)))
+      b.setAttribute(b.hasAttribute('role') ? 'aria-checked' : 'aria-pressed', String(!!args && ed.active(command, ...args)))
       b.disabled = command === 'link' ? false : !args || !ed.can(command, ...args) // link asks for its address: always there
     }
     // one Tab stop among the enabled buttons (rovingFocus gave none while every tool was disabled)
@@ -112,10 +114,16 @@ export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (r
       const first = all.find((b) => !b.disabled)
       for (const b of all) b.tabIndex = b === first ? 0 : -1
     }
+  }
+  const stop = effect(() => {
+    ed.state.get()
+    sync()
   })
+  const stopOverflow = options.overflow ? overflow(el, options.overflow, sync) : undefined
 
   return () => {
     stop()
+    stopOverflow?.()
     stopRoving()
     el.removeEventListener('mousedown', down)
     el.removeEventListener('click', click)
