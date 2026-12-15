@@ -257,6 +257,23 @@ ghostText({
 - **Display:** the continuation shows grey at the caret (`data-part="ghost"`) and is never in the value. A hint describes it to screen readers through `aria-describedby`.
 - **Accept and dismiss:** **Tab** (or `acceptGhost`) inserts it as typed text. **Escape** (or `dismissGhost`) dismisses it, and so do typing, moving the caret and composing. A dismissal also aborts a request still running.
 - **Tab priority:** a plugin added with `addPlugin`, such as an open suggestion list, sees Tab first.
+### Pending changes
+
+`propose(editor, range, source)` shows a proposed replacement for a range, such as an AI rewrite of the selection, as a word diff. It needs the `pendingChanges` extension. `source` is text, or a stream (an async iterable of chunks) that re-renders the diff as it comes.
+
+```ts
+import { pendingChanges, propose } from '@clarusjs/editor'
+
+const change = propose(editor, editor.view.state.selection, rewrite(selectedText))
+await change.done     // the stream ended
+change.accept()       // or change.reject()
+```
+
+- **The diff:** what goes is `data-part="diff-delete"` and what comes is `data-part="diff-insert"`. Both are decorations, so neither is in the value.
+- **While pending:** the editor is read-only but keeps focus. **Ctrl/⌘+Enter** accepts and **Escape** rejects.
+- **Accept** replaces the range in one undo step.
+- **Reject** leaves the text as it was and selects what was selected.
+- **Range:** it should sit inside one textblock.
 
 ### An extension, live
 

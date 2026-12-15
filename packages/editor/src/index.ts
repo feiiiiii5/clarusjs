@@ -24,4 +24,5 @@ export { blockquote, bulletList, heading, horizontalRule, image, listItem, order
 export { callout, toggle } from './extensions/toggle-callout.ts'
 export { moveBlocks } from './extensions/move-blocks.ts'
 export { ghostText } from './extensions/ghost-text.ts'
+export { pendingChanges, propose, wordDiff } from './extensions/pending-change.ts'
 export { composerExtensions } from './extensions/composer.ts'
