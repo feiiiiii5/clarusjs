@@ -207,7 +207,7 @@ export const orderedList = defineExtension({
 
 /**
  * Task list (`<ul data-type="task-list">`, items `<li data-checked>`): the commands `taskList` and `toggleTask` (the
- * item with the caret), Enter starting an unchecked item, Tab and Shift-Tab, and `[ ] ` or `[x] ` as you type. The
+ * item with the caret), Enter starting an unchecked item, Tab and Shift-Tab, and `[ ] ` (or `[] `) or `[x] ` as you type. The
  * checkbox is the item's `data-checked`: style it, or draw one with a node view.
  * @see https://clarusjs.com/guide/editor-composer#blocks
  */

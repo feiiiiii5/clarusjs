@@ -35,14 +35,14 @@ const ruleRule = (hr: NodeType) =>
     return tr.setSelection(TextSelection.create(tr.doc, before + 2))
   })
 
-/** `[ ] ` or `[x] ` at a line's start: a task list whose item is unchecked or checked. */
+/** `[ ] ` (or `[] `) or `[x] ` at a line's start: a task list whose item is unchecked or checked. */
 const taskRule = (list: NodeType, item: NodeType) =>
-  new InputRule(/^\s*\[([ xX])\]\s$/, (state, match, start, end) => {
+  new InputRule(/^\s*\[([ xX]?)\]\s$/, (state, match, start, end) => {
     const tr = state.tr.delete(start, end)
     const range = tr.doc.resolve(start).blockRange()
     const wrapping = range && findWrapping(range, list)
     if (!range || !wrapping) return null
-    const checked = match[1] !== ' '
+    const checked = /x/i.test(match[1]!)
     return tr.wrap(range, wrapping.map((w) => (w.type === item ? { type: item, attrs: { checked } } : w)))
   })
 
