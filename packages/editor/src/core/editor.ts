@@ -1,6 +1,6 @@
 // createEditor: a ProseMirror view built from extensions, its value a clarusjs signal in the chosen format, with
 // Enter to send (never while an input method is composing), a length limit, and commands by name.
-import { batch, derived, effect, state, type ReadSignal, type Signal } from 'clarusjs/runtime'
+import { batch, derived, effect, state, untrack, type ReadSignal, type Signal } from 'clarusjs/runtime'
 import { baseKeymap, chainCommands, newlineInCode } from 'prosemirror-commands'
 import { inputRules } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
@@ -52,6 +52,12 @@ export type Editor = {
   /** The limit (maxLength), if any, and whether the length is past it. */
   maxLength: number | undefined
   over: ReadSignal<boolean>
+  /**
+   * Whether the person can edit, to change at any time (`editable.set(false)` while a reply streams in). Off, the field
+   * is read-only (`contenteditable="false"`, `aria-readonly`), commands don't run, the toolbar disables and suggestions
+   * close; the app's own transactions still apply.
+   */
+  editable: Signal<boolean>
   /** The ProseMirror state, after every change (the selection's too): for toolbars. */
   state: ReadSignal<EditorState>
   /** Runs a command by name (`bold`, `link`, `undo`…), with its arguments: false when it can't run. */
@@ -89,7 +95,7 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
   // #1164: an editor without onSend (a document, not a composer) has no send: Enter is a new line, Mod-Enter is left
   // to an extension or a plugin, and send() does nothing.
   const sends = !!options.onSend
-  const editable = options.editable !== false
+  const editable = state(options.editable !== false)
   const schema = buildSchema(extensions)
   // no prototype: run('toString') is no command
   const commands: Record<string, (...args: any[]) => Command> = Object.assign(Object.create(null), ...extensions.map((e) => e.commands?.(schema) ?? {}))
@@ -182,8 +188,8 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
 
   const view = new EditorView(options.element, {
     state: initial,
-    editable: () => editable,
-    attributes: { role: 'textbox', 'aria-multiline': 'true', ...(options.label ? { 'aria-label': options.label } : {}), ...(editable ? {} : { 'aria-readonly': 'true' }) },
+    editable: () => editable.get(),
+    attributes: () => ({ role: 'textbox', 'aria-multiline': 'true', ...(options.label ? { 'aria-label': options.label } : {}), ...(editable.get() ? {} : { 'aria-readonly': 'true' }) }),
     handlePaste: (_view, event) => files(event.clipboardData?.files),
     handleDrop: (_view, event) => files((event as DragEvent).dataTransfer?.files),
     dispatchTransaction(tr) {
@@ -222,13 +228,26 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     clear()
     return true
   }
-  const command = (name: string, args: unknown[]) => commands[name]?.(...args)
+  // read-only: no command runs (the toolbar's buttons disable, as can() says)
+  const command = (name: string, args: unknown[]) => (editable.get() ? commands[name]?.(...args) : undefined)
+  // the view reads editable and its attributes again; current too, so what follows the state (a toolbar) updates
+  let wasEditable = editable.get()
+  const stopEditable = effect(() => {
+    const on = editable.get()
+    if (on === wasEditable) return
+    wasEditable = on
+    untrack(() => {
+      view.setProps({})
+      current.set(view.state)
+    })
+  })
 
   return {
     value,
     length,
     maxLength,
     over: derived(() => maxLength !== undefined && length.get() > maxLength),
+    editable,
     state: current,
     view,
     schema,
@@ -271,6 +290,6 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     },
     clear,
     send,
-    destroy() { stop(); view.destroy() },
+    destroy() { stop(); stopEditable(); view.destroy() },
   }
 }

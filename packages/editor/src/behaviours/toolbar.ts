@@ -106,7 +106,8 @@ export function toolbar(el: HTMLElement, options: { editor: Element; onLink?: (r
       const command = b.dataset.command!
       const args = argsOf(b)
       b.setAttribute(b.hasAttribute('role') ? 'aria-checked' : 'aria-pressed', String(!!args && ed.active(command, ...args)))
-      b.disabled = command === 'link' ? false : !args || !ed.can(command, ...args) // link asks for its address: always there
+      // link asks for its address: there whenever the editor is editable
+      b.disabled = command === 'link' ? !ed.editable.get() : !args || !ed.can(command, ...args)
     }
     // one Tab stop among the enabled buttons (rovingFocus gave none while every tool was disabled)
     const all = buttons()
