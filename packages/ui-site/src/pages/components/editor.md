@@ -18,7 +18,7 @@ The parts come from `@clarusjs/editor` (install it); the look is `editor.css`, i
 <<< ../../registry/editor-demo.tscl
 
 - **`<editor-field>`**: Enter sends `(send)` and Shift+Enter is a new line, or with `[enterSends]="false"` Enter is a new line and Ctrl/⌘+Enter sends. Files pasted or dropped go to `(files)`. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block.
-- **`<editor-toolbar>`** with **`<editor-tool command="…">`**: `bold`, `italic`, `code`, `link`, `codeBlock`, `undo`, `redo`.
+- **`<editor-toolbar>`** (`overflow="More"` moves the tools that don't fit into a More menu) with **`<editor-tool command="…">`**: `bold`, `italic`, `code`, `link`, `codeBlock`, `undo`, `redo`, or one an extension adds. A command that takes arguments gets them from `[args]`: `<editor-tool command="heading" [args]="[2]" label="Heading 2">`.
 - **`<editor-suggestions char="@">`** asks `(search)` for people (answer with `$event.respond(items)`); **`char="/"`** lists `[commands]` and sends `(command)`; **`char=":"`** suggests emoji by GitHub's shortcodes.
 - **`<editor-count>`**, **`<editor-send>`** and **`<editor-files>`**: the length against the field's `[maxLength]`, a submit button that sends, a file picker.
 
@@ -43,7 +43,7 @@ Copy it into `src/components/ui/` as `editor.css`. It's the same as `@clarusjs/u
 ## Styling
 
 - **On the parts:** `class`, `style`, `id`, `aria-*` and `data-*` written on a part's tag land on its top-level element, merged with its own: on `<editor-field>` that's the box (the textarea, then the editor's `div`), so a page restyles it with a class.
-- **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `suggestions`, `suggestion`, `count`, `send`, `attach`, `files`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
+- **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `tool-more`, `tool-menu`, `suggestions`, `suggestion`, `count`, `send`, `attach`, `files`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
 - **Your rules win:** every rule here has zero specificity (`:where()`) and sits in `@layer components`, so your own CSS and Tailwind utilities override it.
 
 ## Needs

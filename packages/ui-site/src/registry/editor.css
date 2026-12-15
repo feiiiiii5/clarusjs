@@ -120,7 +120,48 @@
     flex-wrap: wrap;
     gap: var(--ui-space-1);
   }
-  :where([data-part='tool'], [data-part='attach']) {
+  /* With an overflow menu the toolbar stays one row: what doesn't fit moves into the menu. */
+  :where([data-part='toolbar']:has(> [data-part='tool-more'])) {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  :where([data-part='toolbar'] > [hidden]) {
+    display: none;
+  }
+  :where([data-part='tool-menu']) {
+    z-index: var(--ui-z-overlay);
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    padding: var(--ui-space-1);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    background: var(--ui-popover);
+    color: var(--ui-popover-fg);
+    box-shadow: var(--ui-shadow);
+  }
+  :where([data-part='tool-menu'][hidden]) {
+    display: none;
+  }
+  :where([data-part='tool-menu'] > [role='menuitemcheckbox']) {
+    padding: var(--ui-space-1) var(--ui-space-2);
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  :where([data-part='tool-menu'] > [role='menuitemcheckbox']:hover, [data-part='tool-menu'] > [role='menuitemcheckbox'][aria-checked='true']) {
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-soft-fg);
+  }
+  :where([data-part='tool-menu'] > [role='menuitemcheckbox']:disabled) {
+    opacity: 0.5;
+    cursor: default;
+  }
+  :where([data-part='tool'], [data-part='tool-more'], [data-part='attach']) {
     min-width: var(--ui-control-sm);
     height: var(--ui-control-sm);
     padding: 0 var(--ui-space-1);
@@ -133,7 +174,7 @@
     font-weight: var(--ui-weight-semibold);
     cursor: pointer;
   }
-  :where([data-part='tool']:not([aria-pressed='true']), [data-part='attach']):hover {
+  :where([data-part='tool']:not([aria-pressed='true']), [data-part='tool-more'], [data-part='attach']):hover {
     background: var(--ui-muted-bg);
     color: var(--ui-fg);
   }

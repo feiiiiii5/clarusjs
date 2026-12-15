@@ -288,3 +288,49 @@ test('#1142: an extension that leaves Enter alone (returns false) keeps Enter to
   key(ed, 'Enter')
   expect(onSend).toHaveBeenCalledTimes(1)
 })
+
+test('#1140: active() asks an extension first (with arguments), looks at ancestors for a node, and matches attributes', () => {
+  const lists = defineExtension({
+    name: 'lists',
+    nodes: {
+      bullet_list: { group: 'block', content: 'list_item+', parseDOM: [{ tag: 'ul' }], render: () => ['ul', 0] },
+      list_item: { content: 'paragraph block*', parseDOM: [{ tag: 'li' }], render: () => ['li', 0] },
+      heading: { group: 'block', content: 'inline*', attrs: { level: { default: 1 } }, parseDOM: [1, 2].map((level) => ({ tag: `h${level}`, attrs: { level } })), render: (n) => [`h${n.attrs.level}`, 0] },
+    },
+    active: () => ({ heading: (state, level?: number) => state.selection.$from.parent.type.name === 'heading' && (level === undefined || state.selection.$from.parent.attrs.level === level) }),
+  })
+  const ed = createEditor({ element: mount(), extensions: [...composerExtensions(), lists], format: 'html', value: '<h2>Title</h2><ul><li><p>item</p></li></ul>' })
+  const at = (text: string) => {
+    let pos = 0
+    ed.view.state.doc.descendants((n, p) => { if (n.isText && n.text === text) pos = p + 1 })
+    ed.view.dispatch(ed.view.state.tr.setSelection(Selection.near(ed.view.state.doc.resolve(pos))))
+  }
+  at('Title')
+  expect(ed.active('heading')).toBe(true)
+  expect(ed.active('heading', 2)).toBe(true)
+  expect(ed.active('heading', 1)).toBe(false)
+  expect(ed.active('bulletList')).toBe(false)
+  at('item')
+  expect(ed.active('heading')).toBe(false)
+  expect(ed.active('bulletList')).toBe(true) // an ancestor, by command-style name
+  expect(ed.active('bullet_list')).toBe(true)
+  expect(ed.active('list_item')).toBe(true)
+  expect(ed.active('paragraph')).toBe(true)
+  // without an extension's own: attributes match a node's, any ancestor's
+  ed.view.dispatch(ed.view.state.tr.setSelection(Selection.atStart(ed.view.state.doc)))
+  const plain = createEditor({ element: mount(), extensions: [...composerExtensions(), defineExtension({ ...lists, active: undefined })], format: 'html', value: '<h2>Title</h2>' })
+  plain.view.dispatch(plain.view.state.tr.setSelection(Selection.atStart(plain.view.state.doc)))
+  expect(plain.active('heading', { level: 2 })).toBe(true)
+  expect(plain.active('heading', { level: 1 })).toBe(false)
+})
+
+test('select(from, to) selects text (kept inside the document) and focuses', async () => {
+  const el = document.createElement('div')
+  document.body.append(el)
+  const ed = createEditor({ element: el, extensions: composerExtensions(), format: 'html', value: '<p>hello</p>' })
+  ed.select(2, 4)
+  expect([ed.view.state.selection.from, ed.view.state.selection.to]).toEqual([2, 4])
+  ed.select(99)
+  expect(ed.view.state.selection.empty && ed.view.state.selection.from).toBe(6)
+  expect(document.activeElement).toBe(ed.view.dom)
+})

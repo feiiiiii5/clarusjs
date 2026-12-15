@@ -38,7 +38,7 @@ The editor comes as small parts you put together, each its own island. Use them 
 ```
 
 - **`<editor-field>`** is the editor. Enter sends: `(send)` gets the value, then it clears (a send cancelled with `$info.cancel()` keeps the text). **Shift+Enter** is a new line. In a code block Enter is a new line and **Ctrl/⌘+Enter** sends; with `[enterSends]="false"` Enter is always a new line. Markdown as you type: `**bold**`, `*italic*`, `` `code` ``, three backticks for a code block. Files pasted or dropped go to `(files)` as `File`s, never into the text. `[codeBlocks]` and `[mentions]` turn those off.
-- The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`).
+- The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`; a command's arguments as `[args]="[2]"`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`).
 - The parts are headless: `@clarusjs/ui` styles them by `data-part`, and a class on a part's tag lands on its top-level element (on the field, its box). Their [page on ui.clarusjs.com](https://ui.clarusjs.com/components/editor) has the API; the [chat composer](https://ui.clarusjs.com/blocks/chat-composer) and [comment box](https://ui.clarusjs.com/blocks/comment-box) there are whole examples to copy.
 
 ## Loading
@@ -119,7 +119,7 @@ Without `onSend` the editor has no send, as for a document rather than a compose
 
 ## Extensions
 
-An extension is a plain object: the nodes and marks it adds, its commands by name, keys, input rules and ProseMirror plugins, and the extensions it `requires` or `conflicts` with. A node's or mark's `render` describes its HTML without a DOM, so the server renders with the same specs.
+An extension is a plain object: the nodes and marks it adds, its commands by name, keys, input rules and ProseMirror plugins, and the extensions it `requires` or `conflicts` with. Its `active` states answer `editor.active(name, ...args)`, which also sets a toolbar button's `aria-pressed`: `active: () => ({ heading: (state, level) => … })` answers `active('heading', 2)`. Without one, `active()` checks for a mark at the selection, or a node anywhere around it, by its type's name or a command-style name (`bulletList` is true inside a list item). An object argument checks that node's attributes: `active('heading', { level: 2 })`. A node's or mark's `render` describes its HTML without a DOM, so the server renders with the same specs.
 
 ```ts
 import { defineExtension } from '@clarusjs/editor'
@@ -283,7 +283,7 @@ The built-in ones: `base` (paragraphs, text, hard breaks), `bold`, `italic`, `co
 The parts are made of behaviours, each `(element, options) → dispose` for `[use]`, so you can build your own:
 
 - **`editor`** makes an editor inside the element; `editorOf(element)` finds it again.
-- **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop.
+- **`toolbar`** wires buttons named by `data-command` (`bold`, `italic`, `code`, `link`, `codeBlock`) to it, with `aria-pressed`, `disabled` and one tab stop. A command's arguments go in `data-args` as JSON (`data-command="heading" data-args="[2]"`): `run`, `can` and `active` all get them. A button whose `data-args` isn't JSON stays disabled. The link button, and Ctrl/⌘+K, calls `onLink(request)` for your own address field: `toolbar(el, { editor, onLink: (r) => openPopover(r.button, r.href, r.apply, r.remove, r.cancel) })`. The request carries the link at the caret (`href`, and `from` and `to` for the whole link) or the selection. It keeps that range while your field has focus: `apply(href)`, `remove()` and `cancel()` select it again, act, and give the editor back its focus. `editor.select(from, to)` does the same for UI of your own. Without `onLink`, the browser's prompt asks. With `overflow: { label: 'More' }` (on the part, `overflow="More"`), the buttons past the toolbar's width hide, last first, into a More menu (`data-part="tool-more"` and `"tool-menu"`, `role="menu"`). The menu runs the same commands and shows the same pressed and disabled state. Roving focus skips the hidden buttons, ↓ on More opens the menu, and Escape closes it.
 - **`suggestion`** opens a list for a trigger character, with your `search` and `pick`.
 - **`content`** shows a value as the editor shows it (a sent message, a stored comment), through the schema.
 - **`onEditor(id, wire)`** wires anything to the editor of the field with that id, now or once it runs: it's how the parts find their field.

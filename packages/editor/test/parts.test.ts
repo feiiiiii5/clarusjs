@@ -85,6 +85,8 @@ test('the field from the server: a labelled textarea with the value as its text,
   expect(html).toMatch(/<input type="hidden" name="msg-format"[^>]* value="text"/)
   // the tools start disabled: nothing to run until the field's editor does
   expect(await render('tool', { command: 'bold', label: 'Bold' }, { default: 'B' })).toMatch(/<button type="button" data-part="tool" data-command="bold" aria-label="Bold" aria-pressed="false" disabled[^>]*>B<\/button>/)
+  // #1148: [args] go to the button as JSON, for the toolbar to pass to run, can and active
+  expect(await render('tool', { command: 'heading', args: [2], label: 'Heading 2' }, { default: 'H2' })).toContain('data-command="heading" data-args="[2]"')
 })
 
 test('on attach the editor takes over with the text typed and its caret; the form now posts the value and its format', async () => {
