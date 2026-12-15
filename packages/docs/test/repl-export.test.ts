@@ -30,6 +30,9 @@ test('code that imports the editor gets it (and the ProseMirror modules it impor
   expect(deps['@clarusjs/editor']).toMatch(/^\^\d+\.\d+\.\d+/)
   expect(deps['prosemirror-commands']).toMatch(/^\^\d/)
   expect(deps['prosemirror-inputrules']).toBeUndefined()
+  // #1139: ProseMirror through @clarusjs/editor/pm needs the editor only
+  const viaPm = "<script>\n  import { toggleMark } from '@clarusjs/editor/pm'\n</script>\n<div></div>\n"
+  expect(JSON.parse(projectFiles(viaPm, '')['package.json']!).dependencies).toEqual({ clarusjs: expect.any(String), '@clarusjs/editor': deps['@clarusjs/editor'] })
   // A name the playground doesn't run never reaches package.json, nor does one at `latest`.
   const odd = "<script>\n  import { x } from 'prosemirror-evil'\n  import { y } from 'left-pad'\n  import { z } from 'prosemirror-model'\n</script>\n<div></div>\n"
   const oddDeps = JSON.parse(projectFiles(odd, '')['package.json']!).dependencies

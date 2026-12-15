@@ -165,6 +165,7 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
     ...(rules.length ? [inputRules({ rules })] : []),
     keymap(baseKeys),
     ...extensions.flatMap((e) => e.plugins?.(schema) ?? []),
+    ...extensions.flatMap((e) => (e.nodeViews ? [new Plugin({ props: { nodeViews: e.nodeViews(schema) } })] : [])),
   ]
 
   const start = options.text ? fromText(schema, options.text.value, options.text.caret) : (() => {

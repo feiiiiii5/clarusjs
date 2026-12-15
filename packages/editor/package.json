@@ -33,7 +33,8 @@
     "./editor": "./src/behaviours/editor.ts",
     "./field": "./src/behaviours/field.ts",
     "./extensions": "./src/extensions/composer.ts",
-    "./markdown": "./src/markdown.ts"
+    "./markdown": "./src/markdown.ts",
+    "./pm": "./src/pm.ts"
   },
   "clarusjs": {
     "components": "./src/components",
@@ -96,6 +97,10 @@
       "./markdown": {
         "types": "./dist/markdown.d.ts",
         "default": "./dist/markdown.js"
+      },
+      "./pm": {
+        "types": "./dist/pm.d.ts",
+        "default": "./dist/pm.js"
       }
     }
   },

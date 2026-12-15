@@ -36,11 +36,12 @@ describe('prepare (the page, before posting to the frame)', () => {
     expect(prepare("import { editor } from '@clarusjs/editor'\n")).toBe("const { editor } = globalThis.__cl_repl['@clarusjs/editor']\n")
     expect(prepare("import { toggleMark } from 'prosemirror-commands'\n")).toBe("const { toggleMark } = globalThis.__cl_repl['prosemirror-commands']\n")
     expect(prepare("import { InputRule } from 'prosemirror-inputrules'\n")).toContain("globalThis.__cl_repl['prosemirror-inputrules']")
-    expect(EDITOR_MODULES).toEqual(['@clarusjs/editor', 'prosemirror-commands', 'prosemirror-inputrules', 'prosemirror-state', 'prosemirror-model'])
+    expect(prepare("import { Plugin, toggleMark } from '@clarusjs/editor/pm'\n")).toBe("const { Plugin, toggleMark } = globalThis.__cl_repl['@clarusjs/editor/pm']\n") // #1139
+    expect(EDITOR_MODULES).toEqual(['@clarusjs/editor', '@clarusjs/editor/pm', 'prosemirror-commands', 'prosemirror-inputrules', 'prosemirror-state', 'prosemirror-model'])
   })
 
   test('other imports are refused, naming the module', () => {
-    expect(() => prepare("import x from 'lodash'\n")).toThrow("the playground supports imports from clarusjs/runtime, clarusjs/forms, clarusjs/fetch, @clarusjs/editor and ProseMirror's prosemirror-commands, -inputrules, -state and -model only, not 'lodash'")
+    expect(() => prepare("import x from 'lodash'\n")).toThrow("the playground supports imports from clarusjs/runtime, clarusjs/forms, clarusjs/fetch, @clarusjs/editor, @clarusjs/editor/pm and ProseMirror's prosemirror-commands, -inputrules, -state and -model only, not 'lodash'")
     expect(() => prepare("import { render } from 'clarusjs/views'\n")).toThrow("not 'clarusjs/views'") // server code
     expect(() => prepare("import * as r from 'clarusjs/runtime'\n")).toThrow('import { … } from')
   })
