@@ -288,3 +288,8 @@ test('#1142: an extension that leaves Enter alone (returns false) keeps Enter to
   key(ed, 'Enter')
   expect(onSend).toHaveBeenCalledTimes(1)
 })
+
+test('#1415: the field keeps white-space: pre-wrap itself, so a space typed after a mark is stored as typed', () => {
+  const { view } = createEditor({ element: mount(), extensions: composerExtensions(), format: 'html' })
+  expect(view.dom.style.whiteSpace).toBe('pre-wrap')
+})

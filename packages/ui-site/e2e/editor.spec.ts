@@ -85,3 +85,17 @@ test('comment box: Enter is a new line, Preview shows the draft, Cancel clears, 
   await page.goto('/blocks/comment-box')
   expect(await axeViolations(page)).toEqual([])
 })
+
+test('#1415: a space typed after a mark is an ordinary space, not a no-break one', async ({ page }) => {
+  const { field, editable } = await chat(page)
+  await field.click()
+  await expect(editable).toBeFocused() // the editor has the field: shortcuts apply
+  // a page whose CSS sets the field's white-space to normal (or lacks ui.css): there Chromium types U+00A0 at a text
+  // node's edge, unless the editor keeps pre-wrap on the field itself
+  await page.addStyleTag({ content: '.chat [contenteditable] { white-space: normal }' })
+  await page.keyboard.type('a **b** c and `d` e')
+  await expect(editable.locator('strong')).toHaveText('b')
+  await expect(editable.locator('code')).toHaveText('d')
+  // the document, as the editor renders it: every space typed is U+0020
+  expect(await editable.evaluate((el) => el.textContent)).toBe('a b c and d e')
+})
