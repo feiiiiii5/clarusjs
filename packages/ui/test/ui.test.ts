@@ -216,11 +216,12 @@ test('R2: the switch track and the composite fields\' boxes draw with --ui-input
   expect(blockOf(":where([data-part='switch'] input)")).toMatch(/background: var\(--ui-input\)/)
   expect(css).not.toContain('0 0 0 3px var(--ui-accent-soft)')
   for (const sel of [
-    ":where([data-part='date-field'], [data-part='time-field']) > :where([data-part='segments']):focus-within",
-    ":where([data-part='combobox']) > :where([data-part='control']):focus-within",
-    ":where([data-part='chip-input']) > :where([data-part='control']):focus-within",
-    ":where([data-part='number-field']) > :where([data-part='group']):focus-within",
-    ":where(textarea[data-part='editor']):focus-visible,\n  :where(div[data-part='editor']):focus-within",
+    // The box rings when its entry has focus (not :focus-within: a button inside it rings itself, one ring per focus).
+    ":where([data-part='date-field'], [data-part='time-field']) > :where([data-part='segments']:has([data-part='segment']:focus-visible))",
+    ":where([data-part='combobox']) > :where([data-part='control']:has([data-part~='input']:focus-visible))",
+    ":where([data-part='chip-input']) > :where([data-part='control']:has([data-part~='input']:focus-visible))",
+    ":where([data-part='number-field']) > :where([data-part='group']:has([data-part='input']:focus-visible))",
+    ":where(textarea[data-part='editor']:not([data-focus-box] *)):focus-visible,\n  :where(div[data-part='editor']:not([data-focus-box] *):has(> [role='textbox']:focus-visible))",
   ]) {
     expect(blockOf(sel), sel).toMatch(/outline: var\(--ui-focus-width\) solid var\(--ui-ring\);\s*outline-offset: var\(--ui-focus-offset\);/)
   }
