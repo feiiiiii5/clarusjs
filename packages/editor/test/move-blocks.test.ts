@@ -67,3 +67,20 @@ test('dragging the handle selects its block and hands it to ProseMirror\'s drag 
   expect(ed.view.dragging?.move).toBe(true)
   expect(ed.view.dragging?.slice.content.firstChild?.textContent).toBe('two')
 })
+
+test('a click on the handle acts on the block under the pointer, not the caret\'s; with a block selected, focus finds it', () => {
+  const handled: number[] = []
+  const { box, ed } = make({ handle: true, onHandle: (pos) => handled.push(pos) })
+  const handle = box.querySelector<HTMLButtonElement>('[data-part="block-handle"]')!
+  caretIn(ed, 'one')
+  ;(ed.view.dom.children[2] as HTMLElement).dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+  // a pointer's click focuses the button before it clicks
+  handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  handle.dispatchEvent(new FocusEvent('focus'))
+  handle.click()
+  expect(handled).toEqual([10])
+  // a block moved, or picked, is a node selection at the top level: its own position
+  ed.view.dispatch(ed.view.state.tr.setSelection(NodeSelection.create(ed.view.state.doc, 5)))
+  handle.dispatchEvent(new FocusEvent('focus'))
+  expect(handle.dataset.pos).toBe('5')
+})
