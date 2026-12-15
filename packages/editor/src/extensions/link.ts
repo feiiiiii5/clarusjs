@@ -46,6 +46,7 @@ export const link = defineExtension({
       inclusive: false,
       parseDOM: [{ tag: 'a[href]', getAttrs: (el) => { const href = (el as HTMLElement).getAttribute('href'); return safe(href) ? { href } : false } }],
       render: (mark) => ['a', { href: attrValue('href', mark.attrs.href, 'a') as string, rel: 'noopener noreferrer nofollow' }, 0],
+      markdown: { open: '[', close: (mark) => `](${(mark.attrs.href as string).replace(/[()\\]/g, '\\$&').replace(/\s/g, '%20')})` },
     },
   },
   commands: (schema) => ({

@@ -6,7 +6,7 @@ import { lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands'
 import type { Node, NodeType, Schema } from 'prosemirror-model'
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import type { Command, EditorState } from 'prosemirror-state'
-import type { Extension } from '../core/extension.ts'
+import type { Extension, MarkdownWriter } from '../core/extension.ts'
 import { defineExtension } from '../core/extension.ts'
 import { base } from './base.ts'
 import { codeBlock } from './code-block.ts'
@@ -44,6 +44,7 @@ export function heading(options: { levels?: number[] } = {}): Extension {
         attrs: { level: { default: levels[0], validate: (v: unknown) => { if (!levels.includes(v as number)) throw new RangeError(`heading level ${String(v)} isn't one of ${key}`) } } },
         parseDOM: levels.map((level) => ({ tag: `h${level}`, attrs: { level } })),
         render: (node: Node) => [`h${node.attrs.level}`, 0],
+        markdown: (node, out) => `${'#'.repeat(node.attrs.level)} ${out.inline(node)}`,
       },
     },
     commands: (schema) => ({
@@ -62,7 +63,7 @@ export function heading(options: { levels?: number[] } = {}): Extension {
  */
 export const blockquote = defineExtension({
   name: 'blockquote',
-  nodes: { blockquote: { content: 'block+', group: 'block', defining: true, parseDOM: [{ tag: 'blockquote' }], render: () => ['blockquote', 0] } },
+  nodes: { blockquote: { content: 'block+', group: 'block', defining: true, parseDOM: [{ tag: 'blockquote' }], render: () => ['blockquote', 0], markdown: (node, out) => out.blocks(node).split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n') } },
   commands: (schema) => ({
     blockquote: (): Command => (state, dispatch) => (depthOf(state, schema.nodes.blockquote) > 0 ? lift(state, dispatch) : wrapIn(schema.nodes.blockquote!)(state, dispatch)),
   }),
@@ -75,7 +76,7 @@ export const blockquote = defineExtension({
  */
 export const strike = defineExtension({
   name: 'strike',
-  marks: { strike: { parseDOM: [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }, { style: 'text-decoration=line-through' }, { style: 'text-decoration-line=line-through' }], render: () => ['s', 0] } },
+  marks: { strike: { parseDOM: [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }, { style: 'text-decoration=line-through' }, { style: 'text-decoration-line=line-through' }], render: () => ['s', 0], markdown: { open: '~~', close: '~~' } } },
   commands: (schema) => ({ strike: () => toggleMark(schema.marks.strike!) }),
   keys: (schema) => ({ 'Mod-Shift-x': toggleMark(schema.marks.strike!) }),
 })
@@ -86,7 +87,7 @@ export const strike = defineExtension({
  */
 export const horizontalRule = defineExtension({
   name: 'horizontalRule',
-  nodes: { horizontal_rule: { group: 'block', parseDOM: [{ tag: 'hr' }], render: () => ['hr'] } },
+  nodes: { horizontal_rule: { group: 'block', parseDOM: [{ tag: 'hr' }], render: () => ['hr'], markdown: () => '---' } },
   commands: (schema) => ({
     horizontalRule: (): Command => (state, dispatch) => {
       dispatch?.(state.tr.replaceSelectionWith(schema.nodes.horizontal_rule!.create()).scrollIntoView())
@@ -110,6 +111,7 @@ export const image = defineExtension({
       attrs: { src: {}, alt: { default: '' } },
       parseDOM: [{ tag: 'img[src]', getAttrs: (el) => { const src = (el as HTMLElement).getAttribute('src'); return safeSrc(src) ? { src, alt: (el as HTMLElement).getAttribute('alt') ?? '' } : false } }],
       render: (node: Node) => ['img', { src: node.attrs.src as string, alt: node.attrs.alt as string }],
+      markdown: (node, out) => `![${out.escape(node.attrs.alt as string)}](${out.url(node.attrs.src as string)})`,
     },
   },
   commands: (schema) => ({
@@ -120,6 +122,18 @@ export const image = defineExtension({
     },
   }),
 })
+
+/** Every line after the first indented by `by` (a list item's later lines, under its marker). */
+const hang = (text: string, by: string) => text.replace(/\n(?=.)/g, '\n' + by)
+/** A list's items in Markdown: each under its marker, its later lines hung under the marker's width (a tight list). */
+const items = (list: Node, out: MarkdownWriter, marker: (item: Node, i: number) => string) => {
+  const lines: string[] = []
+  list.forEach((item, _, i) => {
+    const m = marker(item, i)
+    lines.push(m + hang(out.blocks(item, '\n'), ' '.repeat(m.length)))
+  })
+  return lines.join('\n')
+}
 
 /** Enter, Tab and Shift-Tab for the item type `item`, when the selection is in one (nearest first). */
 function itemKeys(item: (schema: Schema) => NodeType | undefined, attrs?: Record<string, unknown>) {
@@ -165,7 +179,7 @@ export const listItem = defineExtension({
 export const bulletList = defineExtension({
   name: 'bulletList',
   requires: ['listItem'],
-  nodes: { bullet_list: { content: 'list_item+', group: 'block', parseDOM: [{ tag: 'ul' }], render: () => ['ul', 0] } },
+  nodes: { bullet_list: { content: 'list_item+', group: 'block', parseDOM: [{ tag: 'ul' }], render: () => ['ul', 0], markdown: (node, out) => items(node, out, () => '- ') } },
   commands: (schema) => ({ bulletList: () => toggleList(schema, schema.nodes.bullet_list!, schema.nodes.list_item!) }),
   keys: (schema) => ({ 'Mod-Shift-8': toggleList(schema, schema.nodes.bullet_list!, schema.nodes.list_item!) }),
 })
@@ -184,6 +198,7 @@ export const orderedList = defineExtension({
       attrs: { order: { default: 1, validate: (v: unknown) => { if (!Number.isInteger(v)) throw new RangeError('order must be a whole number') } } },
       parseDOM: [{ tag: 'ol', getAttrs: (el) => ({ order: Number.parseInt((el as HTMLElement).getAttribute('start') ?? '1', 10) || 1 }) }],
       render: (node: Node) => (node.attrs.order === 1 ? ['ol', 0] : ['ol', { start: String(node.attrs.order) }, 0]),
+      markdown: (node, out) => items(node, out, (_, i) => `${node.attrs.order + i}. `),
     },
   },
   commands: (schema) => ({ orderedList: () => toggleList(schema, schema.nodes.ordered_list!, schema.nodes.list_item!) }),
@@ -199,7 +214,7 @@ export const orderedList = defineExtension({
 export const taskList = defineExtension({
   name: 'taskList',
   nodes: {
-    task_list: { content: 'task_item+', group: 'block', parseDOM: [{ tag: 'ul[data-type="task-list"]', priority: 60 }], render: () => ['ul', { 'data-type': 'task-list' }, 0] },
+    task_list: { content: 'task_item+', group: 'block', parseDOM: [{ tag: 'ul[data-type="task-list"]', priority: 60 }], render: () => ['ul', { 'data-type': 'task-list' }, 0], markdown: (node, out) => items(node, out, (item) => (item.attrs.checked ? '- [x] ' : '- [ ] ')) },
     task_item: {
       content: 'paragraph block*', defining: true, listItem: true,
       attrs: { checked: { default: false, validate: 'boolean' } },

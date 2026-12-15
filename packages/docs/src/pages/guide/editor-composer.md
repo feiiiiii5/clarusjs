@@ -159,6 +159,28 @@ editor(el, { extensions: richTextExtensions({ headingLevels: [2, 3] }), format: 
 const result = validate(body, richTextExtensions({ headingLevels: [2, 3] }))
 ```
 
+### Markdown
+
+`toMarkdown(value, extensions)`, from `@clarusjs/editor/markdown`, writes a document as Markdown: for a preview, an export, or a prompt sent to a model. It takes a JSON value (or its string) or a ProseMirror node, and needs no DOM, so it runs on the server too. Validate a posted value first and pass the checked document.
+
+```ts
+import { toMarkdown } from '@clarusjs/editor/markdown'
+
+const result = validate(body, richTextExtensions(), { format: 'json' })
+if (result.ok) await model.send(toMarkdown(result.doc, richTextExtensions()))
+```
+
+- **Built-in nodes and marks** write CommonMark. Strikethrough (`~~`) and tasks (`- [ ]`) are GitHub's. Lists are tight, and an ordered list counts from its `start`.
+- **Escaping:** text is escaped where Markdown would read it as syntax: `*`, `_`, `` ` ``, `[`, `]`, `~`, and a `#`, `-`, `1.` or `>` at a line's start. Inline code gets a fence longer than any backticks inside it.
+- **An extension adds its own** with `markdown` on a spec. A node's is `(node, out) => string`, where `out` gives `inline(node)`, `blocks(node, separator)`, `escape(text)` and `url(href)`. A mark's is `{ open, close }`, each a string or a function of the mark.
+- **Without a `markdown`,** a node gives its text and a mark leaves its text plain.
+- **Reading Markdown in** (on paste, say) isn't here.
+
+```ts
+nodes: { variable: { /* … */ markdown: (node) => `{{${node.attrs.name}}}` } },
+marks: { highlight: { /* … */ markdown: { open: '==', close: '==' } } },
+```
+
 ### An extension, live
 
 Here an extension adds a highlight mark: its command (for the toolbar's button), a key (**Ctrl/⌘+Shift+H**) and an input rule (two equals signs on each side of a word). The editor is mounted with [`[use]`](#behaviours), with the composer's extensions and this one, and its value, HTML here, shows below it as you type. Change the code and the editor follows; **Open in playground** takes it to the full playground.
