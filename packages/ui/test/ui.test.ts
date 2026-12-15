@@ -450,3 +450,11 @@ test('forced colours (#828-1): a selected tab, a highlighted option and a select
   expect(forced).toMatch(/:where\(\[data-part='tab'\]\[aria-selected='true'\]\) \{[^}]*border-bottom-color: Highlight;/)
   expect(forced).toMatch(/:where\(\[data-part='option'\]\[data-highlighted\]\)::after \{[^}]*border-color: HighlightText;/)
 })
+
+test('select: its own chevron, muted and inset like the text, in place of the browser\'s arrow', () => {
+  const block = blockOf(":where(select[data-part='control'])")
+  expect(block).toMatch(/appearance: none;/)
+  expect(block).toMatch(/padding-inline-end: calc\(var\(--ui-space\) \* 8\);/)
+  expect(block).toMatch(/linear-gradient\(45deg, transparent 50%, var\(--ui-muted\) 50%\)/)
+  expect(block).toMatch(/background-repeat: no-repeat;/)
+})
