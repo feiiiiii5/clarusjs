@@ -141,6 +141,7 @@ test('without onLink, Mod-k is the link button: the prompt', () => {
   vi.stubGlobal('prompt', () => 'https://clarusjs.com')
   ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }))
   expect(ed.active('link')).toBe(true)
+})
 test('#1141: while the editor is read-only every button is disabled, link too; editable again, they follow the selection', () => {
   const { ed, button } = setup()
   ed.editable.set(false)

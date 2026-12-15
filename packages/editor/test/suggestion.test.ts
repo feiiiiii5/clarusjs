@@ -277,6 +277,7 @@ test('by default an item\'s hint is a suggestion-hint, and a new group starts wi
   key(ed, 'ArrowDown')
   expect(dom.getAttribute('aria-activedescendant')).toBe(`${list.id}-2`)
   expect(list.querySelector('[aria-selected=true]')!.textContent).toBe('Image')
+})
 
 test('#1141: a read-only editor closes its list and opens none', async () => {
   const { ed, list } = setup()

@@ -334,6 +334,7 @@ test('select(from, to) selects text (kept inside the document) and focuses', asy
   ed.select(99)
   expect(ed.view.state.selection.empty && ed.view.state.selection.from).toBe(6)
   expect(document.activeElement).toBe(ed.view.dom)
+})
 test('#1141: editable is a signal: off, the field is read-only (contenteditable, aria-readonly) and commands refuse; on again, it edits', () => {
   const ed = createEditor({ element: mount(), extensions: composerExtensions(), format: 'html', value: '<p>hi</p>' })
   expect(ed.editable.get()).toBe(true)
@@ -356,6 +357,7 @@ test('#1141: editable is a signal: off, the field is read-only (contenteditable,
   const fixed = createEditor({ element: mount(), extensions: composerExtensions(), format: 'html', editable: false })
   expect(fixed.editable.get()).toBe(false)
   expect(fixed.view.dom.getAttribute('aria-readonly')).toBe('true')
+})
 test('#1231: canSend decides what Enter and send() send: attachments and no text, here; the default is unchanged', () => {
   const onSend = vi.fn()
   const files: string[] = []
@@ -399,4 +401,8 @@ test('#1155: sendable follows the document through the same check as send(): bla
   const plain = createEditor({ element: mount(), extensions: composerExtensions(), format: 'json' })
   type(plain, 'x')
   expect(plain.sendable.get()).toBe(false) // no onSend: nothing to send
+})
+test('#1415: the field keeps white-space: pre-wrap itself, so a space typed after a mark is stored as typed', () => {
+  const { view } = createEditor({ element: mount(), extensions: composerExtensions(), format: 'html' })
+  expect(view.dom.style.whiteSpace).toBe('pre-wrap')
 })

@@ -197,7 +197,9 @@ export function createEditor(options: EditorOptions & { element: HTMLElement }):
   const view = new EditorView(options.element, {
     state: initial,
     editable: () => editable.get(),
-    attributes: () => ({ role: 'textbox', 'aria-multiline': 'true', ...(options.label ? { 'aria-label': options.label } : {}), ...(editable.get() ? {} : { 'aria-readonly': 'true' }) }),
+    // white-space: pre-wrap, which ProseMirror needs, on the field itself: without it (a page without ui.css),
+    // Chromium types a no-break space at a text node's edge, after a mark ends, and it's stored as typed (#1415)
+    attributes: () => ({ style: 'white-space: pre-wrap', role: 'textbox', 'aria-multiline': 'true', ...(options.label ? { 'aria-label': options.label } : {}), ...(editable.get() ? {} : { 'aria-readonly': 'true' }) }),
     handlePaste: (_view, event) => files(event.clipboardData?.files),
     handleDrop: (_view, event) => files((event as DragEvent).dataTransfer?.files),
     dispatchTransaction(tr) {
