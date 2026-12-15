@@ -18,11 +18,18 @@ export function inputsLine(ir: ComponentIR): string {
 }
 
 /**
- * #830: with const props = defProps<T>() the script reads props.name, so it may declare a prop's name itself
- * (const { tone, ...rest } = props). The compiler then binds that prop to a __cl_ local; the others keep their names.
+ * With const props = defProps<T>() the script reads props.name. The compiler can
+ * use an internal local if the spelling is already declared or is a JavaScript
+ * keyword such as class: both are valid property keys but not new local bindings.
  */
 export function propLocal(ir: Pick<ComponentIR, 'props' | 'script' | 'server'>, name: string): string {
-  return ir.props?.keys.includes(name) && declared(ir).has(name) ? `__cl_p_${name}` : name
+  if (!ir.props?.keys.includes(name)) return name
+  return declared(ir).has(name) || needsKeywordAlias(name) ? `__cl_p_${name}` : name
+}
+
+function needsKeywordAlias(name: string): boolean {
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return false
+  try { return !scriptNames(`let ${name};`).has(name) } catch { return true }
 }
 
 /** The names the script (and a <script server>) declares at the top level of render() / attach(). */

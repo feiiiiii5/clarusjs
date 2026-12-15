@@ -182,3 +182,19 @@ test('#944: the factories\' messages name the new factories', () => {
   expect(at('<script lang="ts">\n  const go = defEvents<{ a: string }>()\n</script>\n<p></p>')).toMatch(/defEvents\(\): const emit = defEvents</)
   expect(at('<script lang="ts">\n  const a = defProps<{ a: string }>()\n  const b = defProps<{ b: string }>()\n</script>\n<p></p>')).toMatch(/defProps\(\): one per component/)
 })
+
+test('keyword-named props are usable in both emitted modules', async () => {
+  const source = `<script lang="ts">
+  const props = defProps<{ class: string; default?: string }>(() => ({ default: 'label' }))
+  let active = defModel<boolean>(() => false)
+</script>
+<button (click)="active = !active" [class]="props.class">{{ props.default }}</button>
+`
+  const server = compile(source, { file: 'badge.tscl', target: 'server', clientUrl: '/badge.js' }).code
+  const html = await (await importCode(server, 'keyword-props-server')).render({ class: 'wide' })
+  expect(html).toContain('class="wide')
+  expect(html).toContain('label')
+
+  const client = compile(source, { file: 'badge.tscl', target: 'client' }).code
+  expect(typeof (await importCode(client, 'keyword-props-client')).attach).toBe('function')
+})
