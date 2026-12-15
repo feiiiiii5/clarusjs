@@ -56,6 +56,33 @@ plainText('<p>Hi</p><p>there</p>', 'html') // 'Hi\n\nthere'
 const preview = plainText(form.get('message'), form.get('message-format') as Format)
 ```
 
+### Your own field
+
+`<editor-field>` runs the composer's extensions. An island's props can't carry functions, so a field with extensions of your own (lists, a strikethrough, `#channel` chips) runs the field's behaviour, **`editorField()`**, in an island of yours. It does what `<editor-field>` does: the server renders a plain `<textarea>`, the editor takes over with the text and caret, and in a form the field posts the value and its format. The other parts find it by the textarea's id, as with `<editor-field>`.
+
+```tscl
+<script lang="ts">
+  import { editorField } from '@clarusjs/editor'
+  import { slackKit } from '../editor-kits.ts' // your extensions: [...composerExtensions(), strike, bulletList]
+  import { post } from '../chat.ts'
+  @input draft: string = ''
+</script>
+
+<form method="post">
+  <textarea id="msg" name="msg" data-part="editor" aria-label="Message" rows="3"
+    [use]="(t) => editorField(t, { extensions: slackKit(), format: 'json', onSend: (v) => post(v) })">{{ draft }}</textarea>
+  <input type="hidden" name="msg-format" value="text" />
+</form>
+```
+
+- **Options:** the editor's own (`extensions`, `format`, `maxLength`, `enterSends`, `canSend`, `onFiles`…). Also:
+  - `value`: the rich value the textarea shows as text, used when nothing was typed before the editor took over;
+  - `onSend`: return `false` to keep the text;
+  - `onChange`: called after every change;
+  - `ready(editor)`: called with the running editor; what it returns runs when the field stops.
+- **Posting:** with a `name` inside a form, a send checks the form's validity, calls `onSend`, posts the form, then clears. The `<name>-format` input holds `text` from the bare textarea and the editor's format once it runs. If the page has none, the field adds one.
+- **On the server:** import the same kit there, `validate(body, slackKit(), { format })`, so the server checks against the schema the browser ran.
+
 ## Format
 
 The value is ProseMirror JSON by default, or HTML with `[format]="'html'"`: chosen when you create it, received and emitted that way, and what you store.
