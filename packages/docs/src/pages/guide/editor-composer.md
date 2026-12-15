@@ -42,6 +42,47 @@ The editor comes as small parts you put together, each its own island. Use them 
 - The other parts name the field with **`field="its id"`**, like `<label for>`, and wire up when its editor runs, whether they load before it or after: **`<editor-toolbar>`** with **`<editor-tool command="bold">`** (`italic`, `code`, `link`, `codeBlock`, `undo`, `redo`), **`<editor-suggestions>`** for `@`, `/` and `:`, **`<editor-count>`**, **`<editor-send>`**, and **`<editor-files>`** (a file picker for `(files)`). For an icon of your own, put it inside: `<editor-files icon="">` drops the 📎, and `<editor-send iconOnly>` drops the text. Either way, `label` still names the button.
 - The parts are headless: `@clarusjs/ui` styles them by `data-part`, and a class on a part's tag lands on its top-level element (on the field, its box). Their [page on ui.clarusjs.com](https://ui.clarusjs.com/components/editor) has the API; the [chat composer](https://ui.clarusjs.com/blocks/chat-composer) and [comment box](https://ui.clarusjs.com/blocks/comment-box) there are whole examples to copy.
 
+### Styling without @clarusjs/ui
+
+The parts work without `@clarusjs/ui`, but a few things only show through CSS:
+- **The placeholder:** attributes on the editable, not text in it.
+- **The suggestion list:** it needs a background.
+- **The active option:** it needs a mark.
+
+These are the hooks the parts and behaviours set:
+
+| Hook | On |
+|---|---|
+| `data-part="editor"` | the field's box: the textarea, then the editor's `div` (its editable is `[role="textbox"]` inside) |
+| `[data-empty]`, `[data-placeholder]` | the editable while the document is empty; the placeholder text is in `data-placeholder` |
+| `data-part="toolbar"`, `"tool"` | the toolbar and its buttons (`aria-pressed`, `disabled`) |
+| `data-part="suggestions"`, `"suggestion"` | the list (`role="listbox"`) and each option (`aria-selected="true"` on the active one) |
+| `data-part="suggestion-status"` | the visually hidden count for screen readers |
+| `[data-mention]` | a mention in the text |
+| `data-part="count"`, `[data-over]` | the length, `data-over` past the limit |
+| `data-part="send"`, `[data-state]` | Send, `idle` or `busy` |
+| `data-part="attach"`, `"files"` | the files button and its hidden input |
+
+This is enough for a usable field:
+
+```css
+[data-part='editor'] { position: relative; border: 1px solid #ccc; border-radius: 6px; padding: 8px 12px; }
+[data-part='editor'] > [role='textbox'] { outline: none; white-space: pre-wrap; }
+[data-part='editor'] > [role='textbox'] p { margin: 0; }
+[data-part='editor'] > [role='textbox'][data-empty]::before {
+  content: attr(data-placeholder); position: absolute; color: #888; pointer-events: none;
+}
+[data-part='suggestions'] {
+  margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #ccc; border-radius: 6px;
+}
+[data-part='suggestion'] { padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+[data-part='suggestion'][aria-selected='true'] { background: #e8eefc; }
+[data-mention] { color: #2457c5; }
+[data-part='count'][data-over] { color: #b42318; }
+```
+
+`position()` places the list itself, so it needs no CSS of yours.
+
 ## Loading
 
 From the server `<editor-field>` is a plain `<textarea>`: people can type, and with `[name]` inside a form, post, all with no JavaScript. With `attach="interaction"` its code loads the first time someone focuses it, and the editor takes over with what they typed and where the caret was: nothing is lost. The other parts load no editor code of their own; ProseMirror (most of the editor's 85 KB gzip, a whole chat composer's worth) loads with the field, when someone uses it.
