@@ -108,6 +108,11 @@
     color: var(--ui-accent);
     text-decoration: underline;
   }
+  /* Ghost text (@clarusjs/editor's ghostText()): a suggested continuation, not yet text. */
+  :where([data-part='ghost']) {
+    color: var(--ui-muted);
+    pointer-events: none;
+  }
   :where([data-mention]) {
     padding: 0 0.2em;
     border-radius: var(--ui-radius-sm);
