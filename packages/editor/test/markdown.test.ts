@@ -62,3 +62,12 @@ test('security: a leaf\'s text is escaped, an unsafe URL is never written, and a
   // a newline inside a text node is a space: it can't start a heading or a list
   expect(toMarkdown(para({ type: 'text', text: 'a\n# not a heading\n- nor a list' }), exts)).toBe('a # not a heading - nor a list')
 })
+
+test('security: an entity in a URL can\'t turn into a scheme once a Markdown renderer decodes it; every line ending is a space', () => {
+  const exts = composerExtensions()
+  const para = (...content: unknown[]) => ({ type: 'doc', content: [{ type: 'paragraph', content }] })
+  const link = (href: string) => ({ type: 'text', text: 'go', marks: [{ type: 'link', attrs: { href } }] })
+  expect(toMarkdown(para(link('javascript&colon;alert(1)')), exts)).toBe('[go](javascript\\&colon;alert\\(1\\))')
+  expect(toMarkdown(para(link('https://x.dev/?a=1&b=2')), exts)).toBe('[go](https://x.dev/?a=1\\&b=2)') // \& is a plain &
+  expect(toMarkdown(para({ type: 'text', text: 'a\r# b - c > d' }), exts)).toBe('a # b - c > d')
+})

@@ -15,14 +15,14 @@ const schemaOf = (extensions: Extension[]) => {
 }
 
 /** Characters with a meaning anywhere in a line, escaped; a newline in text is a space (it would start a block). */
-const escape = (text: string) => text.replace(/[\\`*_[\]~<]/g, '\\$&').replace(/\r?\n/g, ' ')
+const escape = (text: string) => text.replace(/[\\`*_[\]~<]/g, '\\$&').replace(/\r\n?|[\n\u2028\u2029]/g, ' ')
 /** What would start a block at a line's start (a heading, a list, a quote), escaped there. */
 const escapeLineStarts = (text: string) =>
   text.replace(/(^|\\\n)(#{1,6}|[-+]|\d+(?=\.)|>)(?=[\s.]|$)/g, (_, start: string, lead: string) => start + (/^\d/.test(lead) ? lead + '\\' : '\\' + lead))
-/** A link or image destination: never one with an unsafe scheme (a value that skipped validate()), parentheses and
- * spaces escaped. */
+/** A link or image destination: never one with an unsafe scheme (a value that skipped validate()); parentheses
+ * escaped, spaces encoded, and `&` escaped, so a renderer decoding entities (`javascript&colon;`) gets what was checked. */
 export const markdownUrl = (href: unknown) =>
-  typeof href !== 'string' || attrValue('href', href, 'a') === UNSAFE_URL ? '' : href.replace(/[()\\]/g, '\\$&').replace(/\s/g, '%20')
+  typeof href !== 'string' || attrValue('href', href, 'a') === UNSAFE_URL ? '' : href.replace(/[()\\&]/g, '\\$&').replace(/\s/g, '%20')
 const url = markdownUrl
 /** Inline code: a fence longer than any run of backticks inside, padded when the text touches one. */
 const codeSpan = (text: string) => {
