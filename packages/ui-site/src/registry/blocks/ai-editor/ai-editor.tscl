@@ -183,11 +183,12 @@
       padding: var(--ui-space-4);
       background: var(--ui-bg);
       color: var(--ui-fg);
+      font-family: var(--ui-font);
     }
     :where(.doc > [role='textbox']) {
       min-height: calc(var(--ui-space) * 36);
     }
-    :where(.doc) :where(p) {
+    :where(.doc p) {
       margin: 0 0 var(--ui-space-2);
     }
     :where(.avatar) {

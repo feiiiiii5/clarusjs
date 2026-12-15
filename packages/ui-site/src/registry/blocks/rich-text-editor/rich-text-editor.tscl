@@ -156,6 +156,7 @@
       padding: var(--ui-space-4);
       background: var(--ui-bg);
       color: var(--ui-fg);
+      font-family: var(--ui-font);
     }
     :where(.bar) {
       min-width: 0;
@@ -171,16 +172,16 @@
     :where(.doc > [role='textbox']) {
       min-height: calc(var(--ui-space) * 48);
     }
-    :where(.doc) :where(h1, h2, h3) {
+    :where(.doc h1), :where(.doc h2), :where(.doc h3) {
       margin: var(--ui-space-2) 0 var(--ui-space-1);
       font-family: var(--ui-font-heading);
       line-height: var(--ui-leading-tight);
     }
-    :where(.doc) :where(ul, ol, blockquote) {
+    :where(.doc ul), :where(.doc ol), :where(.doc blockquote) {
       margin: var(--ui-space-1) 0;
       padding-inline-start: calc(var(--ui-space) * 6);
     }
-    :where(.doc) :where(blockquote) {
+    :where(.doc blockquote) {
       border-inline-start: 3px solid var(--ui-border);
       color: var(--ui-muted);
     }
