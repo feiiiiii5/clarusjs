@@ -49,6 +49,7 @@ Copy it into `src/components/ui/` as `editor.css`. It's the same as `@clarusjs/u
 - **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `suggestions`, `suggestion`, `count`, `send`, `attach`, `files`, `block-handle`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
 - **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `bubble`, `suggestions`, `suggestion`, `count`, `send`, `attach`, `files`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
 - **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `suggestions`, `suggestion`, `suggestion-hint`, `suggestion-group`, `count`, `send`, `attach`, `files`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
+- **Selectors:** `data-part` names `editor` (the field's box; its editable is `[role='textbox']`), `toolbar`, `tool`, `ghost`, `suggestions`, `suggestion`, `count`, `send`, `attach`, `files`; mentions are `[data-mention]`, and the placeholder shows on `[data-empty]`.
 - **Your rules win:** every rule here has zero specificity (`:where()`) and sits in `@layer components`, so your own CSS and Tailwind utilities override it.
 
 ## Needs

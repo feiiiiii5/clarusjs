@@ -244,6 +244,19 @@ import { moveBlocks } from '@clarusjs/editor'
 
 editor(el, { extensions: [...richTextExtensions(), moveBlocks({ handle: true, onHandle: openBlockMenu })], format: 'json' })
 ```
+### Ghost text
+
+`ghostText({ suggest, delay })` shows an inline completion. When typing pauses (600 ms by default), with a caret and no selection, `suggest(before, signal)` gets the text before the caret. It returns the continuation, as a promise or as a stream (an async iterable of chunks).
+
+```ts
+ghostText({
+  suggest: (before, signal) => fetch('/complete', { method: 'POST', body: before, signal }).then((r) => r.text()),
+})
+```
+
+- **Display:** the continuation shows grey at the caret (`data-part="ghost"`) and is never in the value. A hint describes it to screen readers through `aria-describedby`.
+- **Accept and dismiss:** **Tab** (or `acceptGhost`) inserts it as typed text. **Escape** (or `dismissGhost`) dismisses it, and so do typing, moving the caret and composing. A dismissal also aborts a request still running.
+- **Tab priority:** a plugin added with `addPlugin`, such as an open suggestion list, sees Tab first.
 
 ### An extension, live
 

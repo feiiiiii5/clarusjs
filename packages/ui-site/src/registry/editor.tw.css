@@ -66,6 +66,9 @@
   :where([data-part='editor'] > [role='textbox']) :where(a) {
     @apply text-(color:--ui-accent) underline;
   }
+  :where([data-part='ghost']) {
+    @apply text-(color:--ui-muted) pointer-events-none;
+  }
   :where([data-mention]) {
     @apply py-0 px-[0.2em] rounded-(--ui-radius-sm) bg-(color:--ui-accent-soft) text-(color:--ui-accent-soft-fg) font-semibold;
   }
