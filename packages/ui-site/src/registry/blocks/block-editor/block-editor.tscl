@@ -141,7 +141,7 @@
   <div class="cover" aria-hidden="true"></div>
   <div class="head">
     <span class="icon" role="img" aria-label="Page icon">🚀</span>
-    <input class="title" aria-label="Page title" [(value)]="title" />
+    <input class="title" aria-label="Page title" placeholder="Untitled" [(value)]="title" />
   </div>
   <div [id]="props.id" data-part="editor" class="doc" [use]="mount"></div>
   <ul data-part="suggestions" aria-label="Blocks" [use]="wireMenu"></ul>
