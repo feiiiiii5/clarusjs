@@ -37,6 +37,7 @@ test('Markdown shortcuts make each block as you type', () => {
     ['1. first', '<ol><li><p>first</p></li></ol>'],
     ['> quoted', '<blockquote><p>quoted</p></blockquote>'],
     ['[ ] todo', '<ul data-type="task-list"><li data-checked="false"><p>todo</p></li></ul>'],
+    ['[] todo', '<ul data-type="task-list"><li data-checked="false"><p>todo</p></li></ul>'], // as Notion types it
     ['~~gone~~', '<p><s>gone</s></p>'],
   ]
   for (const [typed, html] of cases) {
